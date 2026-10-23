@@ -1,24 +1,37 @@
 import pdf from 'pdf-parse';
 import { normalizeDate, parseAmount, directionFromText } from './rowUtils.js';
 
-const BANK_PARSERS = [parseHdfcText, parseIciciText, parseGenericTableText];
+const BANK_PARSERS = [
+  { bank: 'hdfc', parse: parseHdfcText },
+  { bank: 'icici', parse: parseIciciText },
+  { bank: 'sbi', parse: parseSbiText },
+  { bank: 'axis', parse: parseAxisText },
+  { bank: 'generic', parse: parseGenericTableText },
+];
+
+/** Sync parse for tests and reuse after text extraction. */
+export function parsePdfText(text) {
+  const body = text || '';
+  for (const { bank, parse } of BANK_PARSERS) {
+    const rows = parse(body);
+    if (rows.length >= 3) return { rows, bank };
+  }
+  const fallback = parseGenericTableText(body);
+  return {
+    rows: fallback,
+    bank: fallback.length ? 'generic' : 'unknown',
+  };
+}
 
 export async function parsePdfBuffer(buffer) {
   const data = await pdf(buffer);
   const text = data.text || '';
-  for (const parser of BANK_PARSERS) {
-    const rows = parser(text);
-    if (rows.length >= 3) return { rows, bank: parser.name, textPreview: text.slice(0, 500) };
-  }
-  const fallback = parseGenericTableText(text);
-  return {
-    rows: fallback,
-    bank: fallback.length ? 'generic' : 'unknown',
-    textPreview: text.slice(0, 500),
-  };
+  const { rows, bank } = parsePdfText(text);
+  return { rows, bank, textPreview: text.slice(0, 500) };
 }
 
 function parseHdfcText(text) {
+  if (!/hdfc/i.test(text)) return [];
   const rows = [];
   const lines = text.split(/\r?\n/);
   for (const line of lines) {
@@ -30,6 +43,7 @@ function parseHdfcText(text) {
 }
 
 function parseIciciText(text) {
+  if (!/icici/i.test(text)) return [];
   const rows = [];
   for (const line of text.split(/\r?\n/)) {
     if (!/icici|upi|debited|credited/i.test(line)) continue;
@@ -37,6 +51,55 @@ function parseIciciText(text) {
     if (row) rows.push(row);
   }
   return dedupeRows(rows);
+}
+
+function parseSbiText(text) {
+  const headerHint = /state bank|\bsbi\b|yono|sbiin/i.test(text);
+  if (!headerHint) return [];
+  const rows = [];
+  for (const line of text.split(/\r?\n/)) {
+    if (!/sbi|yono|neft|imps|upi|withdrawal|deposit|\d{2}-\d{2}-\d{4}/i.test(line)) continue;
+    const row = parseSbiLine(line) || parseBankLine(line);
+    if (row) rows.push(row);
+  }
+  return dedupeRows(rows);
+}
+
+function parseAxisText(text) {
+  const headerHint = /axis bank|\baxis\b/i.test(text);
+  if (!headerHint) return [];
+  const rows = [];
+  for (const line of text.split(/\r?\n/)) {
+    if (!/axis|upi|neft|imps|debited|credited|\d{1,2}\/\d{1,2}\/\d{2,4}/i.test(line)) continue;
+    const row = parseBankLine(line);
+    if (row) rows.push(row);
+  }
+  return dedupeRows(rows);
+}
+
+/** SBI statements often use DD-MM-YYYY then narration then amount with Dr/Cr suffix. */
+function parseSbiLine(line) {
+  const dateMatch = line.match(/(\d{2}-\d{2}-\d{4}|\d{2}\/\d{2}\/\d{4})/);
+  const amountMatch = line.match(/([\d,]+\.\d{2})\s*(Dr|Cr|DR|CR)\b/i);
+  if (!dateMatch || !amountMatch) return null;
+  const bookedAt = normalizeDate(dateMatch[1]);
+  const amount = parseAmount(amountMatch[1]);
+  if (!bookedAt || !amount) return null;
+  const suffix = amountMatch[2].toLowerCase();
+  const direction = suffix.startsWith('c') ? 'credit' : 'debit';
+  const payee = line
+    .replace(dateMatch[0], '')
+    .replace(amountMatch[0], '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 200);
+  return {
+    bookedAt,
+    amount,
+    direction,
+    payee: payee || undefined,
+    rawText: line.slice(0, 500),
+  };
 }
 
 function parseGenericTableText(text) {

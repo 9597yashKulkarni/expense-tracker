@@ -1,7 +1,7 @@
 # Expense Tracker — Implementation Document
 
 > **Living document.** Update this file whenever requirements change or a phase ships.  
-> **Last updated:** 2026-10-24 (IST, pass 2)  
+> **Last updated:** 2026-10-24 (IST, pass 3 — Phase 1 ingestion)  
 > **Branch reference:** `cursor/expense-tracker-2c67`  
 > **Maintainers:** When you finish a feature, edit §5 (implemented), §6 (roadmap checkboxes), and add a line to §10 (changelog).
 
@@ -156,6 +156,8 @@ expense-tracker/
 | `DATABASE_URL` | `apps/api/.env` | Postgres connection |
 | `JWT_SECRET` | `apps/api/.env` | Sign tokens |
 | `ALLOW_REGISTRATION` | `apps/api/.env` | `false` for private deploy |
+| `INBOUND_EMAIL_DOMAIN` | `apps/api/.env` | Per-user forward address domain |
+| `INBOUND_EMAIL_WEBHOOK_SECRET` | `apps/api/.env` | Protects `POST /webhooks/inbound-email` |
 | `API_BASE` | Flutter `--dart-define` | API origin (required on device/emulator) |
 
 ### 3.3 Security (current)
@@ -212,7 +214,14 @@ Food, Groceries, Transport, Rent, Utilities, Shopping, Health, Entertainment, Ed
 | DELETE | `/transactions/:id` | Done | |
 | PATCH | `/transactions/:id/category` | Done | Optional `createRule` |
 | GET/POST/DELETE | `/category-rules` | Done | Payee/note/raw contains |
+| GET | `/imports/inbound-email` | Done | Per-user forward address + default account |
+| PUT | `/imports/inbound-email/default-account` | Done | |
+| POST | `/imports/email` | Done | Paste / test; `dryRun` preview |
+| POST | `/webhooks/inbound-email` | Done | Mail forwarder webhook (`INBOUND_EMAIL_WEBHOOK_SECRET`) |
 | POST | `/imports/statement` | Done | JSON rows; incremental fingerprint |
+| POST | `/imports/statement/excel` | Done | Multipart `.xlsx` |
+| POST | `/imports/statement/pdf` | Done | Multipart PDF; HDFC/ICICI/generic text |
+| POST | `/category-rules/apply-all` | Done | Re-run rules on uncategorized / needs_review |
 | GET/PUT | `/budgets` | Done | Spent + alert level in GET |
 | GET | `/dashboard/summary` | Done | NW assets − liabilities, review queue count |
 | GET/POST | `/holdings` | Done | |
@@ -220,7 +229,7 @@ Food, Groceries, Transport, Rent, Utilities, Shopping, Health, Entertainment, Ed
 
 **Migrations:** `apps/api/db/init.sql` (greenfield); existing DBs run `002_rules_import_review.sql`.
 
-**Not implemented:** household CRUD, invites, email webhook, SMS, Excel/PDF parsers, apply-rule retroactively bulk, recurring detection.
+**Not implemented:** household CRUD, invites, Android SMS, recurring detection, CAS/deep investment imports.
 
 ### 5.2 Flutter client
 
@@ -230,8 +239,9 @@ Food, Groceries, Transport, Rent, Utilities, Shopping, Health, Entertainment, Ed
 | Adaptive shell | Done | Bottom nav / rail / extended rail |
 | Dashboard | Done | Tiered layout (1 / 2 / 4 column stats) |
 | Transactions | Done | Review filter; edit category + rule; delete |
-| CSV import | Done | `/import` — parse client-side, POST batch |
-| Category rules | Done | `/rules` — list/add/delete |
+| CSV / Excel / PDF import | Done | `/import` Files tab |
+| Email forward + paste | Done | `/import` Email tab; copy forward address |
+| Category rules | Done | `/rules` — list/add/delete/**Apply all** |
 | Accounts | Done | Grid columns by width; add dialog |
 | Budgets | Done | Progress + alerts; set budget |
 | Net worth | Done | Manual holdings; dashboard NW incl. liabilities |
@@ -281,17 +291,21 @@ Use checkboxes here; mirror status in §5 when completing work.
 - [x] User-defined categorisation rules (+ create rule on categorise)
 - [x] Transaction edit/delete (delete + PATCH; full edit via PATCH)
 - [x] Liability balances in NW total (snapshot on `purpose=liability`)
-- [ ] Retroactive “apply rules to existing transactions”
+- [x] Retroactive “apply rules to existing transactions” (`POST /category-rules/apply-all`)
 
 ### Phase 1 — Personal automation
 
-- [ ] Inbound email (forward-to unique address) + parsers (top banks)
+- [x] Inbound email (unique `alerts+<token>@domain` + webhook + paste UI)
+- [x] Email parsers (Rs/INR, UPI, debited/credited, date)
 - [x] Dedupe across statement vs manual (`dedupe_key`)
 - [x] Review queue (`needs_review`, filter UI)
 - [x] CSV statement upload (client parse → API)
 - [x] Incremental import watermark per account (`last_import_fingerprint`)
-- [ ] Excel (.xlsx) upload in app
-- [ ] PDF statements (bank-by-bank)
+- [x] Excel (.xlsx) upload (server `xlsx`)
+- [x] PDF statements (HDFC / ICICI heuristics + generic lines)
+- [x] Apply all category rules (bulk)
+- [ ] More bank-specific PDF tuning (SBI, Axis, etc.)
+- [x] Production SMTP/Mailgun routing doc (`docs/INBOUND_EMAIL_SETUP.md`)
 
 ### Phase 2 — Android SMS
 
@@ -373,6 +387,8 @@ When **changing breakpoints or navigation**, update §5.3 and `breakpoints.dart`
 |------------|--------|
 | 2026-10-24 | Initial implementation doc. Phase 0 API + Flutter adaptive client. Requirements consolidated from discovery (Excel manual user, INR, household merged view, budgets in-app, AA OOS, Flutter-only UI). React web scaffold removed. |
 | 2026-10-24 | Category rules, review queue, transaction PATCH/DELETE, CSV statement import (incremental), dashboard NW liabilities + review count. Flutter: Import, Rules, transaction review UX. |
+| 2026-10-24 | Phase 1 ingestion: email forward address + webhook + paste, Excel/PDF upload, apply-all rules. Parsers in `apps/api/src/services/parsers/`. |
+| 2026-10-24 | SBI/Axis PDF heuristics, parser unit tests (`npm run test` in API), inbound email setup doc, apply-all scope dialog in Flutter. |
 
 ---
 
@@ -443,6 +459,22 @@ date,amount,direction,payee,note
 2026-10-02,85000,credit,Employer,Salary
 ```
 
+### Inbound email webhook (mail forwarder)
+
+```http
+POST /webhooks/inbound-email?secret=YOUR_WEBHOOK_SECRET
+Content-Type: application/json
+
+{
+  "from": "alerts@hdfcbank.net",
+  "to": "alerts+<user-token>@alerts.yourdomain.com",
+  "subject": "Debit alert",
+  "text": "Rs. 450 debited on 24-10-2026 UPI-Swiggy"
+}
+```
+
+Env: `INBOUND_EMAIL_DOMAIN`, `INBOUND_EMAIL_WEBHOOK_SECRET`.
+
 ---
 
 ## Appendix B — Related files
@@ -454,3 +486,5 @@ date,amount,direction,payee,note
 | Adaptive layout | `apps/flutter/lib/core/layout/` |
 | Router | `apps/flutter/lib/router/app_router.dart` |
 | Quick start | `README.md` |
+| Inbound email | `docs/INBOUND_EMAIL_SETUP.md` |
+| Parser tests | `apps/api/test/parsers.test.js` |

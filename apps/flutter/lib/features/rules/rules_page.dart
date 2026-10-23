@@ -86,10 +86,34 @@ class _RulesPageState extends State<RulesPage> {
   }
 
   Future<void> _applyAll() async {
+    final scope = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Apply all rules'),
+        content: const Text(
+          'Re-run every categorisation rule against your transactions.\n\n'
+          '• Uncategorized only — rows with no category or still in review\n'
+          '• All transactions — may override categories you set manually',
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+          OutlinedButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Uncategorized only'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('All transactions'),
+          ),
+        ],
+      ),
+    );
+    if (scope == null || !mounted) return;
+
     setState(() => _loading = true);
     try {
       final res = await context.read<ApiClient>().post('/category-rules/apply-all', {
-        'onlyUncategorized': true,
+        'onlyUncategorized': scope,
       });
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
