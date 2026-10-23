@@ -780,7 +780,7 @@ A `ChangeNotifier` holding `_user` (a map) and `_loading`.
 - `shellDestinations`: Dashboard `/`, Transactions `/transactions`, Import `/import`, Accounts `/accounts`, Budgets `/budgets`, Net worth `/net-worth`.
 - `_selectedIndex(location)` matches by `startsWith` (and exactly `/` for the dashboard) and **falls back to index 0**. `/rules` is not a destination, so on that page the Dashboard item is highlighted and the compact app bar title reads "Dashboard".
 - Compact: `Scaffold` with an `AppBar` (title = selected label, sign-out icon) and a bottom `NavigationBar`.
-- Medium/expanded: a `NavigationRail`, extended with the app name, user name and a "Sign out" button on the expanded tier; icon rail with the selected label only on the medium tier (all labels wrapped one letter per line at that width).
+- Medium/expanded: a custom `_SideNav` (replaced Flutter's `NavigationRail`, whose extended mode right-aligned labels away from icons). Expanded (248px): logo + app name, full-width `_NavItem` rows (icon + left-aligned label, tinted pill when selected), and a footer with user avatar, name and sign-out. Medium (76px): same items icon-only with tooltips.
 - The body is wrapped in `SelectionArea` so text can be selected and copied on web.
 
 ### 10.6 `core/theme/`

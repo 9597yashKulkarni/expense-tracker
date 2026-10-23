@@ -112,79 +112,12 @@ class AdaptiveShell extends StatelessWidget {
     return Scaffold(
       body: Row(
         children: [
-          NavigationRail(
+          _SideNav(
             extended: extended,
-            minWidth: extended ? 220 : 88,
-            minExtendedWidth: 220,
             selectedIndex: index,
-            onDestinationSelected: (i) => context.go(shellDestinations[i].path),
-            // Full labels under every icon wrap one letter per line on web at ~72px rail width.
-            labelType: extended ? NavigationRailLabelType.none : NavigationRailLabelType.selected,
-            leading: extended
-                ? Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 24, 16, 8),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'Expense Tracker',
-                          style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                                fontWeight: FontWeight.w700,
-                                color: Theme.of(context).colorScheme.primary,
-                              ),
-                        ),
-                        if (displayName != null) ...[
-                          const SizedBox(height: 4),
-                          Text(
-                            displayName!,
-                            style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                                  color: Theme.of(context).colorScheme.onSurfaceVariant,
-                                ),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ],
-                      ],
-                    ),
-                  )
-                : const SizedBox(height: 8),
-            trailing: extended
-                ? Expanded(
-                    child: Align(
-                      alignment: Alignment.bottomCenter,
-                      child: Padding(
-                        padding: const EdgeInsets.only(bottom: 16),
-                        child: TextButton.icon(
-                          onPressed: onSignOut,
-                          icon: const Icon(Icons.logout),
-                          label: const Text('Sign out'),
-                        ),
-                      ),
-                    ),
-                  )
-                : Padding(
-                    padding: const EdgeInsets.only(bottom: 8),
-                    child: IconButton(
-                      tooltip: 'Sign out of your account',
-                      onPressed: onSignOut,
-                      icon: const Icon(Icons.logout),
-                    ),
-                  ),
-            destinations: [
-              for (final d in shellDestinations)
-                NavigationRailDestination(
-                  icon: Tooltip(message: d.label, child: Icon(d.icon)),
-                  selectedIcon: Tooltip(message: d.label, child: Icon(d.selectedIcon)),
-                  label: Text(
-                    d.label,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    softWrap: false,
-                  ),
-                ),
-            ],
+            displayName: displayName,
+            onSignOut: onSignOut,
           ),
-          const VerticalDivider(width: 1, thickness: 1),
           Expanded(
             child: ColoredBox(
               color: Theme.of(context).scaffoldBackgroundColor,
@@ -194,5 +127,150 @@ class AdaptiveShell extends StatelessWidget {
         ],
       ),
     );
+  }
+}
+
+class _SideNav extends StatelessWidget {
+  const _SideNav({
+    required this.extended,
+    required this.selectedIndex,
+    required this.displayName,
+    required this.onSignOut,
+  });
+
+  final bool extended;
+  final int selectedIndex;
+  final String? displayName;
+  final VoidCallback? onSignOut;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final textTheme = Theme.of(context).textTheme;
+    final initial = (displayName?.trim().isNotEmpty ?? false) ? displayName!.trim()[0].toUpperCase() : '?';
+
+    return Container(
+      width: extended ? 248 : 76,
+      decoration: BoxDecoration(
+        color: Colors.white,
+        border: Border(right: BorderSide(color: Colors.black.withValues(alpha: 0.06))),
+      ),
+      padding: EdgeInsets.symmetric(horizontal: extended ? 16 : 12, vertical: 20),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            mainAxisAlignment: extended ? MainAxisAlignment.start : MainAxisAlignment.center,
+            children: [
+              Container(
+                width: 40,
+                height: 40,
+                decoration: BoxDecoration(color: scheme.primary, borderRadius: BorderRadius.circular(12)),
+                child: const Icon(Icons.account_balance_wallet_rounded, color: Colors.white, size: 22),
+              ),
+              if (extended) ...[
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    'Expense Tracker',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
+                  ),
+                ),
+              ],
+            ],
+          ),
+          const SizedBox(height: 28),
+          for (var i = 0; i < shellDestinations.length; i++) ...[
+            _NavItem(
+              destination: shellDestinations[i],
+              selected: i == selectedIndex,
+              extended: extended,
+            ),
+            const SizedBox(height: 4),
+          ],
+          const Spacer(),
+          const Divider(),
+          const SizedBox(height: 12),
+          if (extended)
+            Row(
+              children: [
+                CircleAvatar(
+                  radius: 18,
+                  backgroundColor: scheme.primary.withValues(alpha: 0.12),
+                  child: Text(initial, style: TextStyle(color: scheme.primary, fontWeight: FontWeight.w700)),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    displayName ?? 'Signed in',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w600),
+                  ),
+                ),
+                IconButton(
+                  tooltip: 'Sign out of your account',
+                  onPressed: onSignOut,
+                  icon: const Icon(Icons.logout, size: 20),
+                ),
+              ],
+            )
+          else
+            IconButton(
+              tooltip: 'Sign out of your account',
+              onPressed: onSignOut,
+              icon: const Icon(Icons.logout),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _NavItem extends StatelessWidget {
+  const _NavItem({required this.destination, required this.selected, required this.extended});
+
+  final ShellDestination destination;
+  final bool selected;
+  final bool extended;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final color = selected ? scheme.primary : scheme.onSurfaceVariant;
+    final item = Material(
+      color: selected ? scheme.primary.withValues(alpha: 0.12) : Colors.transparent,
+      borderRadius: BorderRadius.circular(12),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(12),
+        onTap: () => context.go(destination.path),
+        child: Padding(
+          padding: EdgeInsets.symmetric(horizontal: extended ? 14 : 0, vertical: 12),
+          child: Row(
+            mainAxisAlignment: extended ? MainAxisAlignment.start : MainAxisAlignment.center,
+            children: [
+              Icon(selected ? destination.selectedIcon : destination.icon, color: color, size: 22),
+              if (extended) ...[
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Text(
+                    destination.label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context).textTheme.bodyLarge?.copyWith(
+                          color: selected ? scheme.primary : scheme.onSurface,
+                          fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                        ),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+    return extended ? item : Tooltip(message: destination.label, child: item);
   }
 }

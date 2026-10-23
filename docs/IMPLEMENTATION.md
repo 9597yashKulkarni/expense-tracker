@@ -265,7 +265,7 @@ Implemented in `apps/flutter/lib/core/layout/breakpoints.dart` and `adaptive_she
 | Tier | Width (px) | Navigation | Content max width |
 |------|------------|------------|-------------------|
 | Compact | ≤ 839 | Bottom `NavigationBar` | 600px centered |
-| Medium | 840–1199 | Icon `NavigationRail` | 960px |
+| Medium | 840–1199 | Icon-only custom side nav (76px, tooltips) | 960px |
 | Expanded | ≥ 1200 | Extended rail + sign-out footer | 1280px |
 
 Additional UX:
