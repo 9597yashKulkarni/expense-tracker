@@ -6,6 +6,7 @@ import '../../core/api/api_client.dart';
 import '../../core/layout/breakpoints.dart';
 import '../../core/utils/display_text.dart';
 import '../../core/utils/format_inr.dart';
+import 'transaction_labels.dart';
 
 class TransactionsPage extends StatefulWidget {
   const TransactionsPage({super.key});
@@ -21,6 +22,8 @@ class _TransactionsPageState extends State<TransactionsPage> {
   List<dynamic> _accounts = [];
   List<dynamic> _categories = [];
   bool _loading = true;
+  int _reviewCount = 0;
+  bool _autoBusy = false;
 
   @override
   void initState() {
@@ -36,13 +39,57 @@ class _TransactionsPageState extends State<TransactionsPage> {
       api.getList(txnPath),
       api.getList('/accounts'),
       api.getList('/categories'),
+      api.get('/transactions/review-count'),
     ]);
     setState(() {
-      _items = results[0];
-      _accounts = results[1];
-      _categories = results[2].where((c) => c['kind'] == 'expense').toList();
+      _items = results[0] as List<dynamic>;
+      _accounts = results[1] as List<dynamic>;
+      _categories = results[2] as List<dynamic>;
+      _reviewCount = (results[3] as Map<String, dynamic>)['count'] as int? ?? 0;
       _loading = false;
     });
+  }
+
+  Future<void> _autoCategorise() async {
+    setState(() => _autoBusy = true);
+    try {
+      final res = await context.read<ApiClient>().post('/category-rules/apply-all', {
+        'onlyUncategorized': true,
+      });
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              'Auto-matched ${res['updated']} of ${res['scanned']} uncategorised transactions',
+            ),
+          ),
+        );
+      }
+      await _load();
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString())));
+      }
+    } finally {
+      if (mounted) setState(() => _autoBusy = false);
+    }
+  }
+
+  Future<void> _pickMonth() async {
+    final parts = _month.split('-');
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: DateTime(int.parse(parts[0]), int.parse(parts[1])),
+      firstDate: DateTime(2020),
+      lastDate: DateTime(2030),
+    );
+    if (picked != null) {
+      setState(() {
+        _month = '${picked.year}-${picked.month.toString().padLeft(2, '0')}';
+        _reviewOnly = false;
+      });
+      _load();
+    }
   }
 
   Future<void> _addTransaction() async {
@@ -82,46 +129,80 @@ class _TransactionsPageState extends State<TransactionsPage> {
   Future<void> _fixCategory(Map<String, dynamic> t) async {
     String? catId = t['categoryId'] as String?;
     var createRule = false;
+    final debit = t['direction'] == 'debit';
+    final categoryChoices =
+        _categories.where((c) => c['kind'] == (debit ? 'expense' : 'income')).toList();
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setS) => AlertDialog(
-          title: const Text('Set category'),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              DropdownButtonFormField<String?>(
-                value: catId,
-                decoration: const InputDecoration(labelText: 'Category'),
-                items: [
-                  const DropdownMenuItem(value: null, child: Text('Uncategorized')),
-                  for (final c in _categories)
-                    DropdownMenuItem(value: c['id'] as String, child: Text('${c['name']}')),
+        builder: (ctx, setS) {
+          return AlertDialog(
+            title: const Text('Assign budget category'),
+            content: SizedBox(
+              width: 420,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    formatPayeeLabel(t['payee'], maxLen: 100),
+                    style: Theme.of(ctx).textTheme.titleSmall,
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    '${directionLabel(t['direction'] as String)} · ${formatInr(t['amount'])} · ${'${t['bookedAt']}'.split('T').first}',
+                    style: Theme.of(ctx).textTheme.bodySmall,
+                  ),
+                  const SizedBox(height: 12),
+                  Text(
+                    'This groups the transaction in budgets and “spend by category”. '
+                    'Optional: remember the rule for similar bank descriptions.',
+                    style: Theme.of(ctx).textTheme.bodySmall?.copyWith(
+                          color: Theme.of(ctx).colorScheme.onSurfaceVariant,
+                        ),
+                  ),
+                  const SizedBox(height: 16),
+                  DropdownButtonFormField<String?>(
+                    value: catId,
+                    decoration: InputDecoration(
+                      labelText: 'Budget category',
+                      helperText: debit ? 'Used for expense budgets' : 'Use Salary / Other income for credits',
+                    ),
+                    items: [
+                      const DropdownMenuItem(value: null, child: Text('— Still uncategorised —')),
+                      for (final c in categoryChoices)
+                        DropdownMenuItem(
+                          value: c['id'] as String,
+                          child: Text('${c['icon'] ?? ''} ${c['name']}'),
+                        ),
+                    ],
+                    onChanged: (v) => setS(() => catId = v),
+                  ),
+                  CheckboxListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text('Remember: auto-categorise similar descriptions'),
+                    subtitle: const Text('Creates a rule from this payee text'),
+                    value: createRule,
+                    onChanged: (v) => setS(() => createRule = v ?? false),
+                  ),
                 ],
-                onChanged: (v) => setS(() => catId = v),
               ),
-              CheckboxListTile(
-                contentPadding: EdgeInsets.zero,
-                title: const Text('Save rule for similar payees'),
-                value: createRule,
-                onChanged: (v) => setS(() => createRule = v ?? false),
+            ),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+              FilledButton(
+                onPressed: () async {
+                  await context.read<ApiClient>().patch('/transactions/${t['id']}/category', {
+                    'categoryId': catId,
+                    'createRule': createRule,
+                  });
+                  if (ctx.mounted) Navigator.pop(ctx, true);
+                },
+                child: const Text('Save category'),
               ),
             ],
-          ),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
-            FilledButton(
-              onPressed: () async {
-                await context.read<ApiClient>().patch('/transactions/${t['id']}/category', {
-                  'categoryId': catId,
-                  'createRule': createRule,
-                });
-                if (ctx.mounted) Navigator.pop(ctx, true);
-              },
-              child: const Text('Save'),
-            ),
-          ],
-        ),
+          );
+        },
       ),
     );
     if (ok == true) _load();
@@ -159,23 +240,60 @@ class _TransactionsPageState extends State<TransactionsPage> {
               FilledButton.icon(onPressed: _addTransaction, icon: const Icon(Icons.add), label: const Text('Add')),
             ],
           ),
+          ReviewQueueBanner(
+            count: _reviewCount,
+            busy: _autoBusy,
+            onShowQueue: () {
+              setState(() => _reviewOnly = true);
+              _load();
+            },
+            onAutoCategorise: _autoCategorise,
+          ),
+          if (!_reviewOnly)
+            Align(
+              alignment: Alignment.centerLeft,
+              child: OutlinedButton.icon(
+                onPressed: _pickMonth,
+                icon: const Icon(Icons.calendar_month),
+                label: Text('Month: $_month'),
+              ),
+            ),
           Wrap(
             spacing: 8,
             children: [
               FilterChip(
-                label: const Text('Needs review'),
+                label: Text(_reviewOnly ? 'Showing uncategorised only' : 'Uncategorised only'),
                 selected: _reviewOnly,
                 onSelected: (v) {
                   setState(() => _reviewOnly = v);
                   _load();
                 },
               ),
+              if (_reviewOnly)
+                ActionChip(
+                  label: const Text('Back to month view'),
+                  onPressed: () {
+                    setState(() => _reviewOnly = false);
+                    _load();
+                  },
+                ),
             ],
           ),
           const SizedBox(height: 12),
+          if (wide && !_loading && _items.isNotEmpty) const TransactionColumnGuide(),
+          if (wide && !_loading && _items.isNotEmpty) const SizedBox(height: 12),
           if (_loading) const LinearProgressIndicator(),
           if (!_loading && _items.isEmpty)
-            const Card(child: Padding(padding: EdgeInsets.all(24), child: Text('No transactions this month.'))),
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: Text(
+                  _reviewOnly
+                      ? 'Nothing waiting for a category — nice work.'
+                      : 'No transactions in $_month. Try another month or import a statement.',
+                ),
+              ),
+            ),
           if (!_loading && _items.isNotEmpty && wide)
             Expanded(
               child: _TransactionTable(
@@ -221,13 +339,14 @@ class _TransactionTable extends StatelessWidget {
           showCheckboxColumn: false,
           columnSpacing: 20,
           horizontalMargin: 16,
-          columns: const [
-            DataColumn(label: Text('Date')),
-            DataColumn(label: Text('Payee')),
-            DataColumn(label: Text('Account')),
-            DataColumn(label: Text('Category')),
-            DataColumn(label: Text('Amount'), numeric: true),
-            DataColumn(label: Text('')),
+          columns: [
+            txnColumn('When', 'Bank booking date'),
+            txnColumn('Description', 'Who you paid or who paid you'),
+            txnColumn('Account', 'Your bank / wallet'),
+            txnColumn('Budget category', 'Feeds budgets & charts'),
+            txnColumn('Status', 'Whether you still need to categorise'),
+            txnColumn('Amount', 'Spent (−) or received (+)'),
+            const DataColumn(label: Text('Actions')),
           ],
           rows: [
             for (final raw in items)
@@ -262,10 +381,28 @@ class _TransactionTable extends StatelessWidget {
                       SizedBox(
                         width: 140,
                         child: Text(
-                          '${t['needsReview'] == true ? '⚑ ' : ''}${t['categoryName'] ?? 'Uncategorized'}',
+                          t['categoryName'] != null
+                              ? '${t['categoryIcon'] ?? ''} ${t['categoryName']}'
+                              : '—',
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
                         ),
+                      ),
+                    ),
+                    DataCell(
+                      SizedBox(
+                        width: 130,
+                        child: t['needsReview'] == true
+                            ? ActionChip(
+                                label: const Text('Assign category'),
+                                visualDensity: VisualDensity.compact,
+                                onPressed: () => onFixCategory(t),
+                              )
+                            : Chip(
+                                label: const Text('OK'),
+                                visualDensity: VisualDensity.compact,
+                                backgroundColor: Colors.green.shade50,
+                              ),
                       ),
                     ),
                     DataCell(
@@ -284,11 +421,13 @@ class _TransactionTable extends StatelessWidget {
                           mainAxisSize: MainAxisSize.min,
                           children: [
                             IconButton(
+                              tooltip: 'Assign category',
                               visualDensity: VisualDensity.compact,
-                              icon: const Icon(Icons.label_outline, size: 20),
+                              icon: const Icon(Icons.sell_outlined, size: 20),
                               onPressed: () => onFixCategory(t),
                             ),
                             IconButton(
+                              tooltip: 'Delete',
                               visualDensity: VisualDensity.compact,
                               icon: const Icon(Icons.delete_outline, size: 20),
                               onPressed: () => onDelete(t['id'] as String),
@@ -317,13 +456,26 @@ class _TransactionTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = item as Map<String, dynamic>;
     final debit = t['direction'] == 'debit';
+    final needsReview = t['needsReview'] == true;
     return Card(
       child: ListTile(
         title: Text(formatPayeeLabel(t['payee'], maxLen: 120)),
-        subtitle: Text('${t['bookedAt']}'.split('T').first),
-        trailing: Text(
-          '${debit ? '−' : '+'}${formatInr(t['amount'])}',
-          style: TextStyle(fontWeight: FontWeight.w600, color: debit ? Colors.orange.shade800 : Colors.green.shade800),
+        subtitle: Text(
+          '${'${t['bookedAt']}'.split('T').first} · ${t['accountName'] ?? ''}\n'
+          '${needsReview ? 'Needs budget category' : '${t['categoryName'] ?? 'Uncategorised'}'}',
+        ),
+        isThreeLine: true,
+        trailing: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          crossAxisAlignment: CrossAxisAlignment.end,
+          children: [
+            Text(
+              '${debit ? '−' : '+'}${formatInr(t['amount'])}',
+              style: TextStyle(fontWeight: FontWeight.w600, color: debit ? Colors.orange.shade800 : Colors.green.shade800),
+            ),
+            if (needsReview)
+              Text('Tap to categorise', style: Theme.of(context).textTheme.labelSmall),
+          ],
         ),
         onTap: onFix,
         onLongPress: onDelete,

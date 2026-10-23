@@ -1,11 +1,7 @@
 import { query } from '../db.js';
+import { resolveCategoryByHeuristic } from './categoryHeuristics.js';
 
-/**
- * @param {string} userId
- * @param {{ payee?: string|null, note?: string|null, rawText?: string|null }} fields
- * @returns {Promise<string|null>} category_id
- */
-export async function resolveCategory(userId, fields) {
+async function resolveFromRules(userId, fields) {
   const rules = await query(
     `SELECT category_id, match_type, match_value
      FROM category_rules
@@ -25,4 +21,16 @@ export async function resolveCategory(userId, fields) {
     if (rule.match_type === 'raw_contains' && raw.includes(needle)) return rule.category_id;
   }
   return null;
+}
+
+/**
+ * @param {string} userId
+ * @param {{ payee?: string|null, note?: string|null, rawText?: string|null }} fields
+ * @param {'debit'|'credit'} [direction]
+ * @returns {Promise<string|null>} category_id
+ */
+export async function resolveCategory(userId, fields, direction = 'debit') {
+  const fromRules = await resolveFromRules(userId, fields);
+  if (fromRules) return fromRules;
+  return resolveCategoryByHeuristic(userId, fields, direction);
 }

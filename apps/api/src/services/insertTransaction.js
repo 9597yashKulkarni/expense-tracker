@@ -9,11 +9,15 @@ import { makeTransactionDedupeKey } from './dedupe.js';
 export async function insertTransaction(userId, input) {
   let categoryId = input.categoryId ?? null;
   if (!categoryId) {
-    categoryId = await resolveCategory(userId, {
-      payee: input.payee,
-      note: input.note,
-      rawText: input.rawText,
-    });
+    categoryId = await resolveCategory(
+      userId,
+      {
+        payee: input.payee,
+        note: input.note,
+        rawText: input.rawText,
+      },
+      input.direction ?? 'debit',
+    );
   }
   const needsReview = !categoryId;
   const dedupeKey = makeTransactionDedupeKey(userId, input);

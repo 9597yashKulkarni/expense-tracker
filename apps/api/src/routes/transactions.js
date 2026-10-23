@@ -93,7 +93,7 @@ router.patch('/:id', requireAuth, async (req, res) => {
   const note = d.note !== undefined ? d.note?.trim() || null : cur.note;
   let categoryId = d.categoryId !== undefined ? d.categoryId : cur.category_id;
   if (d.categoryId === undefined && (d.payee || d.note)) {
-    categoryId = await resolveCategory(req.userId, { payee, note, rawText: cur.raw_text });
+    categoryId = await resolveCategory(req.userId, { payee, note, rawText: cur.raw_text }, direction);
   }
   const needsReview = !categoryId;
 
@@ -186,6 +186,7 @@ async function fetchTxn(userId, id) {
 }
 
 function mapTxn(row) {
+  const needsReview = row.needs_review;
   return {
     id: row.id,
     accountId: row.account_id,
@@ -199,7 +200,10 @@ function mapTxn(row) {
     payee: row.payee,
     note: row.note,
     source: row.source,
-    needsReview: row.needs_review,
+    needsReview,
+    reviewReason: needsReview
+      ? 'Imported without a budget category — pick one so spend charts and budgets stay accurate.'
+      : null,
     createdAt: row.created_at,
   };
 }

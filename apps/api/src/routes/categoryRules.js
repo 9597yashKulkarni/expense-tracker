@@ -73,11 +73,15 @@ router.post('/apply-all', requireAuth, async (req, res) => {
   let updated = 0;
   let unchanged = 0;
   for (const t of result.rows) {
-    const categoryId = await resolveCategory(req.userId, {
-      payee: t.payee,
-      note: t.note,
-      rawText: t.raw_text,
-    });
+    const categoryId = await resolveCategory(
+      req.userId,
+      {
+        payee: t.payee,
+        note: t.note,
+        rawText: t.raw_text,
+      },
+      t.direction,
+    );
     if (!categoryId) {
       unchanged += 1;
       continue;

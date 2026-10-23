@@ -335,7 +335,8 @@ class _ImportPageState extends State<ImportPage> with SingleTickerProviderStateM
           r['dryRun'] == true
               ? 'Parsed ${r['parsed']} rows (preview only)'
               : 'Inserted ${r['inserted'] ?? 0}, duplicates ${r['duplicates'] ?? 0}, '
-                  'rejected ${r['rejected'] ?? 0}, needs review ${r['needsReview'] ?? 0}'
+                  'rejected ${r['rejected'] ?? 0}. '
+                  '${r['needsReview'] ?? 0} still need a budget category — open Transactions and use Auto-match or assign manually.'
                   '${r['bank'] != null ? ' · PDF: ${r['bank']}' : ''}',
         ),
       ),
