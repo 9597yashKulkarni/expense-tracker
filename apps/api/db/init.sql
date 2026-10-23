@@ -49,6 +49,7 @@ CREATE TABLE financial_accounts (
   currency TEXT NOT NULL DEFAULT 'INR',
   share_with_household BOOLEAN NOT NULL DEFAULT false,
   household_id UUID REFERENCES households(id) ON DELETE SET NULL,
+  last_import_fingerprint TEXT,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
@@ -67,6 +68,7 @@ CREATE TABLE transactions (
   )),
   dedupe_key TEXT,
   raw_text TEXT,
+  needs_review BOOLEAN NOT NULL DEFAULT false,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   UNIQUE (user_id, dedupe_key)
 );
@@ -105,3 +107,15 @@ CREATE TABLE balance_snapshots (
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   UNIQUE (account_id, as_of_date)
 );
+
+CREATE TABLE category_rules (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  match_type TEXT NOT NULL CHECK (match_type IN ('payee_contains', 'note_contains', 'raw_contains')),
+  match_value TEXT NOT NULL,
+  category_id UUID NOT NULL REFERENCES categories(id) ON DELETE CASCADE,
+  priority INT NOT NULL DEFAULT 0,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE INDEX idx_category_rules_user ON category_rules(user_id, priority DESC);

@@ -46,13 +46,30 @@ router.get('/summary', requireAuth, async (req, res) => {
        COALESCE((
          SELECT SUM(bs.balance_inr)
          FROM balance_snapshots bs
+         JOIN financial_accounts fa ON fa.id = bs.account_id
          INNER JOIN (
            SELECT account_id, MAX(as_of_date) AS md
            FROM balance_snapshots WHERE user_id = $1
            GROUP BY account_id
          ) latest ON latest.account_id = bs.account_id AND latest.md = bs.as_of_date
-         WHERE bs.user_id = $1
-       ), 0) AS assets`,
+         WHERE bs.user_id = $1 AND fa.purpose IN ('expense', 'investment')
+       ), 0) AS assets,
+       COALESCE((
+         SELECT SUM(ABS(bs.balance_inr))
+         FROM balance_snapshots bs
+         JOIN financial_accounts fa ON fa.id = bs.account_id
+         INNER JOIN (
+           SELECT account_id, MAX(as_of_date) AS md
+           FROM balance_snapshots WHERE user_id = $1
+           GROUP BY account_id
+         ) latest ON latest.account_id = bs.account_id AND latest.md = bs.as_of_date
+         WHERE bs.user_id = $1 AND fa.purpose = 'liability'
+       ), 0) AS liabilities`,
+    [req.userId],
+  );
+
+  const reviewCount = await query(
+    'SELECT COUNT(*)::int AS count FROM transactions WHERE user_id = $1 AND needs_review = true',
     [req.userId],
   );
 
@@ -83,6 +100,9 @@ router.get('/summary', requireAuth, async (req, res) => {
       total: Number(r.total),
     })),
     netWorthAssetsInr: Number(netWorth.rows[0].assets),
+    netWorthLiabilitiesInr: Number(netWorth.rows[0].liabilities),
+    netWorthInr: Number(netWorth.rows[0].assets) - Number(netWorth.rows[0].liabilities),
+    reviewQueueCount: reviewCount.rows[0].count,
     budgetAlertsCount: budgetAlerts.rows[0].cnt,
   });
 });

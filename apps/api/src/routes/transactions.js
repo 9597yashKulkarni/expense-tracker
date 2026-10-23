@@ -1,8 +1,9 @@
 import { Router } from 'express';
 import { z } from 'zod';
-import { createHash } from 'crypto';
 import { query } from '../db.js';
 import { requireAuth } from '../middleware/auth.js';
+import { insertTransaction } from '../services/insertTransaction.js';
+import { resolveCategory } from '../services/categorize.js';
 
 const router = Router();
 
@@ -18,11 +19,16 @@ const createSchema = z.object({
   rawText: z.string().max(4000).optional(),
 });
 
+const updateSchema = createSchema.partial().extend({
+  categoryId: z.string().uuid().nullable().optional(),
+});
+
 router.get('/', requireAuth, async (req, res) => {
   const month = req.query.month;
+  const needsReview = req.query.needsReview === 'true';
   let sql = `
     SELECT t.id, t.account_id, t.category_id, t.booked_at, t.amount, t.direction,
-           t.payee, t.note, t.source, t.created_at,
+           t.payee, t.note, t.source, t.needs_review, t.created_at,
            c.name AS category_name, c.icon AS category_icon,
            a.name AS account_name
     FROM transactions t
@@ -30,13 +36,26 @@ router.get('/', requireAuth, async (req, res) => {
     JOIN financial_accounts a ON a.id = t.account_id
     WHERE t.user_id = $1`;
   const params = [req.userId];
+  let paramIdx = 2;
+  if (needsReview) {
+    sql += ' AND t.needs_review = true';
+  }
   if (month && /^\d{4}-\d{2}$/.test(String(month))) {
-    sql += ` AND t.booked_at >= $2::date AND t.booked_at < ($2::date + interval '1 month')`;
+    sql += ` AND t.booked_at >= $${paramIdx}::date AND t.booked_at < ($${paramIdx}::date + interval '1 month')`;
     params.push(`${month}-01`);
+    paramIdx += 1;
   }
   sql += ' ORDER BY t.booked_at DESC, t.created_at DESC LIMIT 500';
   const result = await query(sql, params);
   res.json(result.rows.map(mapTxn));
+});
+
+router.get('/review-count', requireAuth, async (req, res) => {
+  const result = await query(
+    'SELECT COUNT(*)::int AS count FROM transactions WHERE user_id = $1 AND needs_review = true',
+    [req.userId],
+  );
+  res.json({ count: result.rows[0].count });
 });
 
 router.post('/', requireAuth, async (req, res) => {
@@ -48,52 +67,122 @@ router.post('/', requireAuth, async (req, res) => {
     [d.accountId, req.userId],
   );
   if (!acc.rows.length) return res.status(400).json({ error: 'Invalid account' });
-  const dedupeKey = makeDedupeKey(req.userId, d);
-  try {
-    const result = await query(
-      `INSERT INTO transactions
-         (user_id, account_id, category_id, booked_at, amount, direction,
-          payee, note, source, dedupe_key, raw_text)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
-       RETURNING id, account_id, category_id, booked_at, amount, direction,
-                 payee, note, source, created_at`,
-      [
-        req.userId,
-        d.accountId,
-        d.categoryId ?? null,
-        d.bookedAt,
-        d.amount,
-        d.direction,
-        d.payee?.trim() || null,
-        d.note?.trim() || null,
-        d.source ?? 'manual',
-        dedupeKey,
-        d.rawText ?? null,
-      ],
-    );
-    res.status(201).json(mapTxn(result.rows[0]));
-  } catch (e) {
-    if (e.code === '23505') return res.status(409).json({ error: 'Duplicate transaction' });
-    throw e;
+  const result = await insertTransaction(req.userId, d);
+  if (result.status === 'duplicate') {
+    return res.status(409).json({ error: 'Duplicate transaction' });
   }
+  const row = await fetchTxn(req.userId, result.id);
+  res.status(201).json(row);
+});
+
+router.patch('/:id', requireAuth, async (req, res) => {
+  const parsed = updateSchema.safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: parsed.error.flatten() });
+  const d = parsed.data;
+  const existing = await query('SELECT * FROM transactions WHERE user_id = $1 AND id = $2', [
+    req.userId,
+    req.params.id,
+  ]);
+  if (!existing.rows.length) return res.status(404).json({ error: 'Not found' });
+  const cur = existing.rows[0];
+
+  const bookedAt = d.bookedAt ?? cur.booked_at.toISOString().slice(0, 10);
+  const amount = d.amount ?? Number(cur.amount);
+  const direction = d.direction ?? cur.direction;
+  const payee = d.payee !== undefined ? d.payee?.trim() || null : cur.payee;
+  const note = d.note !== undefined ? d.note?.trim() || null : cur.note;
+  let categoryId = d.categoryId !== undefined ? d.categoryId : cur.category_id;
+  if (d.categoryId === undefined && (d.payee || d.note)) {
+    categoryId = await resolveCategory(req.userId, { payee, note, rawText: cur.raw_text });
+  }
+  const needsReview = !categoryId;
+
+  await query(
+    `UPDATE transactions SET
+       account_id = COALESCE($3, account_id),
+       category_id = $4,
+       booked_at = COALESCE($5, booked_at),
+       amount = COALESCE($6, amount),
+       direction = COALESCE($7, direction),
+       payee = $8,
+       note = $9,
+       needs_review = $10
+     WHERE user_id = $1 AND id = $2`,
+    [
+      req.userId,
+      req.params.id,
+      d.accountId ?? null,
+      categoryId,
+      d.bookedAt ?? null,
+      d.amount ?? null,
+      d.direction ?? null,
+      payee,
+      note,
+      needsReview,
+    ],
+  );
+  res.json(await fetchTxn(req.userId, req.params.id));
+});
+
+router.delete('/:id', requireAuth, async (req, res) => {
+  const result = await query('DELETE FROM transactions WHERE user_id = $1 AND id = $2 RETURNING id', [
+    req.userId,
+    req.params.id,
+  ]);
+  if (!result.rows.length) return res.status(404).json({ error: 'Not found' });
+  res.json({ ok: true });
+});
+
+const categoryPatchSchema = z.object({
+  categoryId: z.string().uuid().nullable(),
+  createRule: z.boolean().optional(),
+  matchValue: z.string().max(200).optional(),
 });
 
 router.patch('/:id/category', requireAuth, async (req, res) => {
-  const categoryId = z.string().uuid().nullable().parse(req.body.categoryId);
-  const result = await query(
-    `UPDATE transactions SET category_id = $3
-     WHERE user_id = $1 AND id = $2
-     RETURNING id, account_id, category_id, booked_at, amount, direction,
-               payee, note, source, created_at`,
-    [req.userId, req.params.id, categoryId],
+  const parsed = categoryPatchSchema.safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: parsed.error.flatten() });
+  const { categoryId, createRule, matchValue } = parsed.data;
+
+  const existing = await query('SELECT payee FROM transactions WHERE user_id = $1 AND id = $2', [
+    req.userId,
+    req.params.id,
+  ]);
+  if (!existing.rows.length) return res.status(404).json({ error: 'Not found' });
+
+  await query(
+    `UPDATE transactions SET category_id = $3, needs_review = $4
+     WHERE user_id = $1 AND id = $2`,
+    [req.userId, req.params.id, categoryId, !categoryId],
   );
-  if (!result.rows.length) return res.status(404).json({ error: 'Not found' });
-  res.json(mapTxn(result.rows[0]));
+
+  if (createRule && categoryId) {
+    const needle = (matchValue || existing.rows[0].payee || '').trim();
+    if (needle.length >= 2) {
+      await query(
+        `INSERT INTO category_rules (user_id, match_type, match_value, category_id, priority)
+         VALUES ($1, 'payee_contains', $2, $3, 10)`,
+        [req.userId, needle, categoryId],
+      );
+    }
+  }
+
+  res.json(await fetchTxn(req.userId, req.params.id));
 });
 
-function makeDedupeKey(userId, d) {
-  const raw = `${userId}|${d.accountId}|${d.bookedAt}|${d.amount}|${d.direction}|${d.payee || ''}`;
-  return createHash('sha256').update(raw).digest('hex').slice(0, 32);
+async function fetchTxn(userId, id) {
+  const result = await query(
+    `SELECT t.id, t.account_id, t.category_id, t.booked_at, t.amount, t.direction,
+            t.payee, t.note, t.source, t.needs_review, t.created_at,
+            c.name AS category_name, c.icon AS category_icon,
+            a.name AS account_name
+     FROM transactions t
+     LEFT JOIN categories c ON c.id = t.category_id
+     JOIN financial_accounts a ON a.id = t.account_id
+     WHERE t.user_id = $1 AND t.id = $2`,
+    [userId, id],
+  );
+  return mapTxn(result.rows[0]);
 }
 
 function mapTxn(row) {
@@ -110,6 +199,7 @@ function mapTxn(row) {
     payee: row.payee,
     note: row.note,
     source: row.source,
+    needsReview: row.needs_review,
     createdAt: row.created_at,
   };
 }

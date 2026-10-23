@@ -9,13 +9,15 @@ import transactionRoutes from './routes/transactions.js';
 import budgetRoutes from './routes/budgets.js';
 import dashboardRoutes from './routes/dashboard.js';
 import holdingRoutes from './routes/holdings.js';
+import categoryRuleRoutes from './routes/categoryRules.js';
+import importRoutes from './routes/imports.js';
 import { pool } from './db.js';
 
 const app = express();
 const port = Number(process.env.PORT) || 4000;
 
 app.use(cors({ origin: true, credentials: true }));
-app.use(express.json({ limit: '1mb' }));
+app.use(express.json({ limit: '5mb' }));
 
 app.get('/health', async (_req, res) => {
   try {
@@ -34,6 +36,8 @@ app.use('/transactions', transactionRoutes);
 app.use('/budgets', budgetRoutes);
 app.use('/dashboard', dashboardRoutes);
 app.use('/holdings', holdingRoutes);
+app.use('/category-rules', categoryRuleRoutes);
+app.use('/imports', importRoutes);
 
 app.use((err, _req, res, _next) => {
   console.error(err);

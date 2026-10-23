@@ -61,6 +61,11 @@ class ApiClient {
     return _decode(res);
   }
 
+  Future<Map<String, dynamic>> delete(String path) async {
+    final res = await _client.delete(_uri(path), headers: _headers);
+    return _decode(res);
+  }
+
   Future<List<dynamic>> getList(String path) async {
     final res = await _client.get(_uri(path), headers: _headers);
     final body = res.body.isEmpty ? [] : jsonDecode(res.body);

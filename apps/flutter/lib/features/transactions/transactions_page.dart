@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/api/api_client.dart';
@@ -14,6 +15,7 @@ class TransactionsPage extends StatefulWidget {
 
 class _TransactionsPageState extends State<TransactionsPage> {
   String _month = currentMonthKey();
+  bool _reviewOnly = false;
   List<dynamic> _items = [];
   List<dynamic> _accounts = [];
   List<dynamic> _categories = [];
@@ -28,8 +30,9 @@ class _TransactionsPageState extends State<TransactionsPage> {
   Future<void> _load() async {
     setState(() => _loading = true);
     final api = context.read<ApiClient>();
+    final txnPath = _reviewOnly ? '/transactions?needsReview=true' : '/transactions?month=$_month';
     final results = await Future.wait([
-      api.getList('/transactions?month=$_month'),
+      api.getList(txnPath),
       api.getList('/accounts'),
       api.getList('/categories'),
     ]);
@@ -58,6 +61,71 @@ class _TransactionsPageState extends State<TransactionsPage> {
     if (created == true) _load();
   }
 
+  Future<void> _deleteTxn(String id) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Delete transaction?'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Delete')),
+        ],
+      ),
+    );
+    if (ok == true) {
+      await context.read<ApiClient>().delete('/transactions/$id');
+      _load();
+    }
+  }
+
+  Future<void> _fixCategory(Map<String, dynamic> t) async {
+    String? catId = t['categoryId'] as String?;
+    var createRule = false;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setS) => AlertDialog(
+          title: const Text('Set category'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              DropdownButtonFormField<String?>(
+                value: catId,
+                decoration: const InputDecoration(labelText: 'Category'),
+                items: [
+                  const DropdownMenuItem(value: null, child: Text('Uncategorized')),
+                  for (final c in _categories)
+                    DropdownMenuItem(value: c['id'] as String, child: Text('${c['name']}')),
+                ],
+                onChanged: (v) => setS(() => catId = v),
+              ),
+              CheckboxListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Save rule for similar payees'),
+                value: createRule,
+                onChanged: (v) => setS(() => createRule = v ?? false),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+            FilledButton(
+              onPressed: () async {
+                await context.read<ApiClient>().patch('/transactions/${t['id']}/category', {
+                  'categoryId': catId,
+                  'createRule': createRule,
+                });
+                if (ctx.mounted) Navigator.pop(ctx, true);
+              },
+              child: const Text('Save'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (ok == true) _load();
+  }
+
   @override
   Widget build(BuildContext context) {
     final tier = layoutTierOf(context);
@@ -71,16 +139,49 @@ class _TransactionsPageState extends State<TransactionsPage> {
             children: [
               Text('Transactions', style: Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w700)),
               const Spacer(),
+              PopupMenuButton<String>(
+                onSelected: (v) {
+                  if (v == 'import') context.push('/import');
+                  if (v == 'rules') context.push('/rules');
+                },
+                itemBuilder: (_) => const [
+                  PopupMenuItem(value: 'import', child: Text('Import CSV')),
+                  PopupMenuItem(value: 'rules', child: Text('Category rules')),
+                ],
+              ),
               FilledButton.icon(onPressed: _addTransaction, icon: const Icon(Icons.add), label: const Text('Add')),
+            ],
+          ),
+          Wrap(
+            spacing: 8,
+            children: [
+              FilterChip(
+                label: const Text('Needs review'),
+                selected: _reviewOnly,
+                onSelected: (v) {
+                  setState(() => _reviewOnly = v);
+                  _load();
+                },
+              ),
             ],
           ),
           const SizedBox(height: 12),
           if (_loading) const LinearProgressIndicator(),
           if (!_loading && _items.isEmpty)
             const Card(child: Padding(padding: EdgeInsets.all(24), child: Text('No transactions this month.'))),
-          if (!_loading && _items.isNotEmpty && wide) _TransactionTable(items: _items),
+          if (!_loading && _items.isNotEmpty && wide)
+            _TransactionTable(
+              items: _items,
+              onDelete: _deleteTxn,
+              onFixCategory: _fixCategory,
+            ),
           if (!_loading && _items.isNotEmpty && !wide)
-            ..._items.map((t) => Padding(padding: const EdgeInsets.only(bottom: 8), child: _TransactionTile(item: t))),
+            ..._items.map(
+              (t) => Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: _TransactionTile(item: t, onDelete: () => _deleteTxn(t['id']), onFix: () => _fixCategory(t)),
+              ),
+            ),
         ],
       ),
     );
@@ -88,9 +189,11 @@ class _TransactionsPageState extends State<TransactionsPage> {
 }
 
 class _TransactionTable extends StatelessWidget {
-  const _TransactionTable({required this.items});
+  const _TransactionTable({required this.items, required this.onDelete, required this.onFixCategory});
 
   final List<dynamic> items;
+  final void Function(String id) onDelete;
+  final void Function(Map<String, dynamic> t) onFixCategory;
 
   @override
   Widget build(BuildContext context) {
@@ -104,22 +207,43 @@ class _TransactionTable extends StatelessWidget {
             DataColumn(label: Text('Account')),
             DataColumn(label: Text('Category')),
             DataColumn(label: Text('Amount'), numeric: true),
+            DataColumn(label: Text('')),
           ],
           rows: [
             for (final raw in items)
               () {
                 final t = raw as Map<String, dynamic>;
                 final debit = t['direction'] == 'debit';
-                return DataRow(cells: [
-                  DataCell(Text('${t['bookedAt']}'.split('T').first)),
-                  DataCell(Text('${t['payee'] ?? '—'}')),
-                  DataCell(Text('${t['accountName'] ?? ''}')),
-                  DataCell(Text('${t['categoryName'] ?? 'Uncategorized'}')),
-                  DataCell(Text(
-                    '${debit ? '−' : '+'}${formatInr(t['amount'])}',
-                    style: TextStyle(color: debit ? Colors.orange.shade800 : Colors.green.shade800),
-                  )),
-                ]);
+                return DataRow(
+                  cells: [
+                    DataCell(Text('${t['bookedAt']}'.split('T').first)),
+                    DataCell(Text('${t['payee'] ?? '—'}')),
+                    DataCell(Text('${t['accountName'] ?? ''}')),
+                    DataCell(
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          if (t['needsReview'] == true)
+                            Padding(
+                              padding: const EdgeInsets.only(right: 4),
+                              child: Icon(Icons.flag, size: 16, color: Colors.orange.shade700),
+                            ),
+                          Text('${t['categoryName'] ?? 'Uncategorized'}'),
+                        ],
+                      ),
+                    ),
+                    DataCell(Text(
+                      '${debit ? '−' : '+'}${formatInr(t['amount'])}',
+                      style: TextStyle(color: debit ? Colors.orange.shade800 : Colors.green.shade800),
+                    )),
+                    DataCell(Row(
+                      children: [
+                        IconButton(icon: const Icon(Icons.label_outline), onPressed: () => onFixCategory(t)),
+                        IconButton(icon: const Icon(Icons.delete_outline), onPressed: () => onDelete(t['id'] as String)),
+                      ],
+                    )),
+                  ],
+                );
               }(),
           ],
         ),
@@ -129,9 +253,11 @@ class _TransactionTable extends StatelessWidget {
 }
 
 class _TransactionTile extends StatelessWidget {
-  const _TransactionTile({required this.item});
+  const _TransactionTile({required this.item, required this.onDelete, required this.onFix});
 
   final dynamic item;
+  final VoidCallback onDelete;
+  final VoidCallback onFix;
 
   @override
   Widget build(BuildContext context) {
@@ -145,6 +271,8 @@ class _TransactionTile extends StatelessWidget {
           '${debit ? '−' : '+'}${formatInr(t['amount'])}',
           style: TextStyle(fontWeight: FontWeight.w600, color: debit ? Colors.orange.shade800 : Colors.green.shade800),
         ),
+        onTap: onFix,
+        onLongPress: onDelete,
       ),
     );
   }

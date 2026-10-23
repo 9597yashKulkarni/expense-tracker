@@ -130,7 +130,8 @@ class _DashboardBody extends StatelessWidget {
     final expenses = (data['expenses'] as num?) ?? 0;
     final income = (data['income'] as num?) ?? 0;
     final net = (data['netCashflow'] as num?) ?? 0;
-    final nw = (data['netWorthAssetsInr'] as num?) ?? 0;
+    final nw = (data['netWorthInr'] as num?) ?? (data['netWorthAssetsInr'] as num?) ?? 0;
+    final review = (data['reviewQueueCount'] as num?)?.toInt() ?? 0;
     final alerts = (data['budgetAlertsCount'] as num?)?.toInt() ?? 0;
     final categories = (data['spendByCategory'] as List?) ?? [];
 
@@ -138,11 +139,11 @@ class _DashboardBody extends StatelessWidget {
       _StatCard(label: 'Expenses', value: formatInr(expenses), icon: Icons.arrow_downward, color: Colors.orange),
       _StatCard(label: 'Income', value: formatInr(income), icon: Icons.arrow_upward, color: Colors.green),
       _StatCard(label: 'Net cashflow', value: formatInr(net), icon: Icons.swap_horiz, color: Colors.blue),
-      _StatCard(label: 'Net worth (assets)', value: formatInr(nw), icon: Icons.diamond, color: Colors.teal),
+      _StatCard(label: 'Net worth', value: formatInr(nw), icon: Icons.diamond, color: Colors.teal),
     ];
 
     final categoryPanel = _CategoryPanel(categories: categories);
-    final alertsPanel = _AlertsPanel(count: alerts);
+    final alertsPanel = _AlertsPanel(count: alerts, reviewCount: review);
 
     if (tier == LayoutTier.compact) {
       return Column(
@@ -288,9 +289,10 @@ class _CategoryPanel extends StatelessWidget {
 }
 
 class _AlertsPanel extends StatelessWidget {
-  const _AlertsPanel({required this.count});
+  const _AlertsPanel({required this.count, required this.reviewCount});
 
   final int count;
+  final int reviewCount;
 
   @override
   Widget build(BuildContext context) {
@@ -300,18 +302,30 @@ class _AlertsPanel extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('Budget alerts', style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600)),
+            Text('Alerts & review', style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600)),
             const SizedBox(height: 12),
-            if (count == 0)
-              const Text('All budgets on track this month.')
-            else
-              Row(
-                children: [
-                  Icon(Icons.warning_amber_rounded, color: Theme.of(context).colorScheme.error),
-                  const SizedBox(width: 8),
-                  Expanded(child: Text('$count categor${count == 1 ? 'y' : 'ies'} at 80%+ of budget')),
-                ],
-              ),
+            if (count == 0 && reviewCount == 0)
+              const Text('Budgets on track; nothing to review.')
+            else ...[
+              if (count > 0)
+                Row(
+                  children: [
+                    Icon(Icons.warning_amber_rounded, color: Theme.of(context).colorScheme.error),
+                    const SizedBox(width: 8),
+                    Expanded(child: Text('$count categor${count == 1 ? 'y' : 'ies'} at 80%+ of budget')),
+                  ],
+                ),
+              if (reviewCount > 0) ...[
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    Icon(Icons.flag_outlined, color: Colors.orange.shade800),
+                    const SizedBox(width: 8),
+                    Expanded(child: Text('$reviewCount transaction${reviewCount == 1 ? '' : 's'} need categorisation')),
+                  ],
+                ),
+              ],
+            ],
             const SizedBox(height: 8),
             Text(
               'Warnings appear in-app only.',

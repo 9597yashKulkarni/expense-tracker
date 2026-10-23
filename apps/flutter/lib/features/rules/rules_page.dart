@@ -1,0 +1,124 @@
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+
+import '../../core/api/api_client.dart';
+import '../../core/layout/breakpoints.dart';
+
+class RulesPage extends StatefulWidget {
+  const RulesPage({super.key});
+
+  @override
+  State<RulesPage> createState() => _RulesPageState();
+}
+
+class _RulesPageState extends State<RulesPage> {
+  List<dynamic> _rules = [];
+  List<dynamic> _categories = [];
+  bool _loading = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    setState(() => _loading = true);
+    final api = context.read<ApiClient>();
+    final results = await Future.wait([api.getList('/category-rules'), api.getList('/categories')]);
+    setState(() {
+      _rules = results[0];
+      _categories = results[1].where((c) => c['kind'] == 'expense').toList();
+      _loading = false;
+    });
+  }
+
+  Future<void> _addRule() async {
+    if (_categories.isEmpty) return;
+    String catId = _categories.first['id'] as String;
+    final match = TextEditingController();
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('New categorisation rule'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(
+              controller: match,
+              decoration: const InputDecoration(labelText: 'If payee contains…'),
+            ),
+            const SizedBox(height: 12),
+            DropdownButtonFormField<String>(
+              value: catId,
+              decoration: const InputDecoration(labelText: 'Category'),
+              items: [
+                for (final c in _categories)
+                  DropdownMenuItem(value: c['id'] as String, child: Text('${c['name']}')),
+              ],
+              onChanged: (v) => catId = v!,
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+          FilledButton(
+            onPressed: () async {
+              if (match.text.trim().length < 2) return;
+              await context.read<ApiClient>().post('/category-rules', {
+                'matchType': 'payee_contains',
+                'matchValue': match.text.trim(),
+                'categoryId': catId,
+              });
+              if (ctx.mounted) Navigator.pop(ctx, true);
+            },
+            child: const Text('Save'),
+          ),
+        ],
+      ),
+    );
+    if (ok == true) _load();
+  }
+
+  Future<void> _deleteRule(String id) async {
+    await context.read<ApiClient>().delete('/category-rules/$id');
+    _load();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AdaptiveContent(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text('Category rules', style: Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w700)),
+              ),
+              FilledButton.icon(onPressed: _addRule, icon: const Icon(Icons.add), label: const Text('Add rule')),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Text(
+            'Rules auto-categorise imports and new transactions. You can also create a rule when fixing a transaction.',
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
+          const SizedBox(height: 16),
+          if (_loading) const LinearProgressIndicator(),
+          if (!_loading && _rules.isEmpty) const Card(child: Padding(padding: EdgeInsets.all(24), child: Text('No rules yet.'))),
+          ..._rules.map((r) {
+            final m = r as Map<String, dynamic>;
+            return Card(
+              child: ListTile(
+                title: Text('Payee contains "${m['matchValue']}"'),
+                subtitle: Text('→ ${m['categoryIcon'] ?? ''} ${m['categoryName']}'),
+                trailing: IconButton(icon: const Icon(Icons.delete_outline), onPressed: () => _deleteRule(m['id'] as String)),
+              ),
+            );
+          }),
+        ],
+      ),
+    );
+  }
+}
