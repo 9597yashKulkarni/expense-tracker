@@ -11,6 +11,26 @@ class ApiException implements Exception {
   String toString() => message;
 }
 
+String formatApiError(dynamic err) {
+  if (err == null) return 'Request failed';
+  if (err is String) return err;
+  if (err is Map) {
+    final fieldErrors = err['fieldErrors'];
+    if (fieldErrors is Map) {
+      for (final entry in fieldErrors.entries) {
+        final msgs = entry.value;
+        if (msgs is List && msgs.isNotEmpty) return msgs.first.toString();
+        if (msgs is String) return msgs;
+      }
+    }
+    final formErrors = err['formErrors'];
+    if (formErrors is List && formErrors.isNotEmpty) {
+      return formErrors.first.toString();
+    }
+  }
+  return err.toString();
+}
+
 class ApiClient {
   ApiClient({http.Client? client, String? token}) : _client = client ?? http.Client() {
     _token = token;
@@ -21,15 +41,24 @@ class ApiClient {
 
   void setToken(String? token) => _token = token;
 
+  dynamic _parseBody(String raw) {
+    if (raw.isEmpty) return <String, dynamic>{};
+    return jsonDecode(raw);
+  }
+
   Future<Map<String, dynamic>> _decode(http.Response res) async {
-    final body = res.body.isEmpty ? <String, dynamic>{} : jsonDecode(res.body);
+    dynamic body;
+    try {
+      body = _parseBody(res.body);
+    } catch (_) {
+      throw ApiException('Invalid server response (${res.statusCode})');
+    }
     if (res.statusCode >= 200 && res.statusCode < 300) {
       if (body is Map<String, dynamic>) return body;
       return {'data': body};
     }
     if (body is Map && body['error'] != null) {
-      final err = body['error'];
-      throw ApiException(err is String ? err : 'Request failed');
+      throw ApiException(formatApiError(body['error']));
     }
     throw ApiException('Request failed (${res.statusCode})');
   }
@@ -68,13 +97,18 @@ class ApiClient {
 
   Future<List<dynamic>> getList(String path) async {
     final res = await _client.get(_uri(path), headers: _headers);
-    final body = res.body.isEmpty ? [] : jsonDecode(res.body);
+    dynamic body;
+    try {
+      body = res.body.isEmpty ? [] : jsonDecode(res.body);
+    } catch (_) {
+      throw ApiException('Invalid server response (${res.statusCode})');
+    }
     if (res.statusCode >= 200 && res.statusCode < 300) {
       if (body is List) return body;
       throw ApiException('Expected list response');
     }
     if (body is Map && body['error'] != null) {
-      throw ApiException('${body['error']}');
+      throw ApiException(formatApiError(body['error']));
     }
     throw ApiException('Request failed (${res.statusCode})');
   }

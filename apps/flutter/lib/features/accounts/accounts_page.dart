@@ -23,9 +23,16 @@ class _AccountsPageState extends State<AccountsPage> {
 
   Future<void> _load() async {
     setState(() => _loading = true);
-    final api = context.read<ApiClient>();
-    _items = await api.getList('/accounts');
-    setState(() => _loading = false);
+    try {
+      final api = context.read<ApiClient>();
+      _items = await api.getList('/accounts');
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString())));
+      }
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
   }
 
   Future<void> _add() async {
@@ -107,12 +114,20 @@ class _AddAccountDialogState extends State<_AddAccountDialog> {
 
   Future<void> _save() async {
     if (_name.text.trim().isEmpty) return;
-    await context.read<ApiClient>().post('/accounts', {
-      'name': _name.text.trim(),
-      'kind': _kind,
-      'purpose': _purpose,
-    });
-    if (mounted) Navigator.pop(context, true);
+    try {
+      await context.read<ApiClient>().post('/accounts', {
+        'name': _name.text.trim(),
+        'kind': _kind,
+        'purpose': _purpose,
+      });
+      if (mounted) Navigator.pop(context, true);
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(e.toString()), backgroundColor: Theme.of(context).colorScheme.error),
+        );
+      }
+    }
   }
 
   @override

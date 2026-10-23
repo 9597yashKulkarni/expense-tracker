@@ -1,0 +1,7 @@
+-- Run as DB superuser (e.g. yashkul) after init.sql when using DATABASE_URL user `expense`
+GRANT ALL PRIVILEGES ON ALL TABLES IN SCHEMA public TO expense;
+GRANT ALL PRIVILEGES ON ALL SEQUENCES IN SCHEMA public TO expense;
+GRANT USAGE ON SCHEMA public TO expense;
+
+ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON TABLES TO expense;
+ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON SEQUENCES TO expense;

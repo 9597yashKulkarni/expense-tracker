@@ -24,7 +24,7 @@ router.post('/register', async (req, res) => {
   }
   const parsed = registerSchema.safeParse(req.body);
   if (!parsed.success) {
-    return res.status(400).json({ error: parsed.error.flatten() });
+    return res.status(400).json({ error: 'Invalid registration details' });
   }
   const { email, password, displayName } = parsed.data;
   const existing = await query('SELECT id FROM users WHERE email = $1', [
@@ -49,7 +49,7 @@ router.post('/register', async (req, res) => {
 router.post('/login', async (req, res) => {
   const parsed = loginSchema.safeParse(req.body);
   if (!parsed.success) {
-    return res.status(400).json({ error: 'Invalid credentials payload' });
+    return res.status(400).json({ error: 'Invalid email or password' });
   }
   const { email, password } = parsed.data;
   const result = await query(

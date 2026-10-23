@@ -22,6 +22,8 @@ npm run db:up
 
 ```bash
 cp apps/api/.env.example apps/api/.env
+# If using Homebrew Postgres (not Docker), grant the API role once:
+# psql -U "$(whoami)" -d expense_tracker -f apps/api/db/003_grants_expense_role.sql
 npm run dev:api
 ```
 
