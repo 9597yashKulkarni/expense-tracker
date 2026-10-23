@@ -14,7 +14,6 @@ class DashboardSidebar extends StatelessWidget {
     required this.onCategoryTap,
   });
 
-  final String month;
   final List<dynamic> incomeCategories;
   final int budgetAlertCount;
   final int reviewCount;
