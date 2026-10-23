@@ -1,9 +1,31 @@
 /** @typedef {{ bookedAt: string, amount: number, direction: 'debit'|'credit', payee?: string, note?: string, externalRef?: string, rawText?: string }} ImportRow */
 
+const MONTH_ABBR = {
+  jan: '01',
+  feb: '02',
+  mar: '03',
+  apr: '04',
+  may: '05',
+  jun: '06',
+  jul: '07',
+  aug: '08',
+  sep: '09',
+  oct: '10',
+  nov: '11',
+  dec: '12',
+};
+
 export function normalizeDate(raw) {
   if (!raw) return null;
   const s = String(raw).trim();
   if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+  const dmyText = s.match(/^(\d{1,2})\s+([A-Za-z]{3})\s+(\d{4})$/);
+  if (dmyText) {
+    const mon = MONTH_ABBR[dmyText[2].toLowerCase()];
+    if (mon) {
+      return `${dmyText[3]}-${mon}-${dmyText[1].padStart(2, '0')}`;
+    }
+  }
   const parts = s.split(/[/-]/);
   if (parts.length === 3) {
     if (parts[0].length === 4) {

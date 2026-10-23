@@ -304,7 +304,8 @@ Use checkboxes here; mirror status in §5 when completing work.
 - [x] Excel (.xlsx) upload (server `xlsx`)
 - [x] PDF statements (HDFC / ICICI heuristics + generic lines)
 - [x] Apply all category rules (bulk)
-- [ ] More bank-specific PDF tuning (SBI, Axis, etc.)
+- [x] Standard Chartered (SCBL) PDF — Jun 2026 statement format
+- [ ] More bank-specific PDF tuning (other formats)
 - [x] Production SMTP/Mailgun routing doc (`docs/INBOUND_EMAIL_SETUP.md`)
 
 ### Phase 2 — Android SMS

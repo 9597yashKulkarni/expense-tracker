@@ -247,7 +247,7 @@ class _ImportPageState extends State<ImportPage> with SingleTickerProviderStateM
     return ListView(
       children: [
         Text(
-          'CSV (client parse), Excel (.xlsx), or bank PDF (server parse). PDF works best with HDFC/ICICI-style statements.',
+          'CSV (client parse), Excel (.xlsx), or bank PDF (server parse). PDF: HDFC, ICICI, SBI, Axis, Standard Chartered (SCBL).',
           style: Theme.of(context).textTheme.bodySmall,
         ),
         const SizedBox(height: 12),

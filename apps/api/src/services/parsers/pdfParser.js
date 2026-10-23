@@ -1,7 +1,9 @@
 import pdf from 'pdf-parse';
 import { normalizeDate, parseAmount, directionFromText } from './rowUtils.js';
+import { parseScbText } from './scbParser.js';
 
 const BANK_PARSERS = [
+  { bank: 'scb', parse: parseScbText },
   { bank: 'hdfc', parse: parseHdfcText },
   { bank: 'icici', parse: parseIciciText },
   { bank: 'sbi', parse: parseSbiText },
@@ -114,7 +116,9 @@ function parseGenericTableText(text) {
 }
 
 function parseBankLine(line) {
-  const dateMatch = line.match(/(\d{1,2}[/-]\d{1,2}[/-]\d{2,4}|\d{4}-\d{2}-\d{2})/);
+  const dateMatch =
+    line.match(/(\d{1,2}[/-]\d{1,2}[/-]\d{2,4}|\d{4}-\d{2}-\d{2})/) ||
+    line.match(/(\d{1,2} [A-Za-z]{3} \d{4})/);
   const amountMatch =
     line.match(/([\d,]+\.\d{2})\s*(CR|DR)?/i) ||
     line.match(/(?:Rs\.?|INR|₹)\s*([\d,]+(?:\.\d{2})?)/i);

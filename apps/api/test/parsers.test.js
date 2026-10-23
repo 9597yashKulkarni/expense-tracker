@@ -51,6 +51,10 @@ Account Statement
   assert.equal(rows[1].direction, 'credit');
 });
 
+test('normalizeDate parses DD Mon YYYY', () => {
+  assert.equal(normalizeDate('02 Jun 2026'), '2026-06-02');
+});
+
 test('parsePdfText Axis generic lines', () => {
   const sample = `
 Axis Bank
