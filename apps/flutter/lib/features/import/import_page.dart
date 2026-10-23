@@ -197,6 +197,7 @@ class _ImportPageState extends State<ImportPage> with SingleTickerProviderStateM
     return AdaptiveContent(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.max,
         children: [
           Text('Import', style: Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w700)),
           TabBar(
@@ -215,8 +216,7 @@ class _ImportPageState extends State<ImportPage> with SingleTickerProviderStateM
             value: _incremental,
             onChanged: (v) => setState(() => _incremental = v),
           ),
-          SizedBox(
-            height: 420,
+          Expanded(
             child: TabBarView(
               controller: _tabs,
               children: [

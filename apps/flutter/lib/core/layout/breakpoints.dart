@@ -58,3 +58,28 @@ class AdaptiveContent extends StatelessWidget {
     );
   }
 }
+
+/// Wide data tables: vertical + horizontal scroll (avoids viewport overflow).
+class ScrollableTableFrame extends StatelessWidget {
+  const ScrollableTableFrame({super.key, required this.table, this.minWidth = 920});
+
+  final Widget table;
+  final double minWidth;
+
+  @override
+  Widget build(BuildContext context) {
+    return Card(
+      clipBehavior: Clip.antiAlias,
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(minWidth: minWidth),
+          child: SingleChildScrollView(
+            scrollDirection: Axis.vertical,
+            child: table,
+          ),
+        ),
+      ),
+    );
+  }
+}

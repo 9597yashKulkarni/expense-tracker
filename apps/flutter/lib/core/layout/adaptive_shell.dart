@@ -107,10 +107,12 @@ class AdaptiveShell extends StatelessWidget {
         children: [
           NavigationRail(
             extended: extended,
+            minWidth: extended ? 220 : 88,
             minExtendedWidth: 220,
             selectedIndex: index,
             onDestinationSelected: (i) => context.go(shellDestinations[i].path),
-            labelType: extended ? NavigationRailLabelType.none : NavigationRailLabelType.all,
+            // Full labels under every icon wrap one letter per line on web at ~72px rail width.
+            labelType: extended ? NavigationRailLabelType.none : NavigationRailLabelType.selected,
             leading: extended
                 ? Padding(
                     padding: const EdgeInsets.fromLTRB(16, 24, 16, 8),
@@ -164,9 +166,14 @@ class AdaptiveShell extends StatelessWidget {
             destinations: [
               for (final d in shellDestinations)
                 NavigationRailDestination(
-                  icon: Icon(d.icon),
-                  selectedIcon: Icon(d.selectedIcon),
-                  label: Text(d.label),
+                  icon: Tooltip(message: d.label, child: Icon(d.icon)),
+                  selectedIcon: Tooltip(message: d.label, child: Icon(d.selectedIcon)),
+                  label: Text(
+                    d.label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    softWrap: false,
+                  ),
                 ),
             ],
           ),

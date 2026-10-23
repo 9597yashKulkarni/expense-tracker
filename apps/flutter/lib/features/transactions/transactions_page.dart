@@ -135,18 +135,24 @@ class _TransactionsPageState extends State<TransactionsPage> {
     return AdaptiveContent(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.max,
         children: [
-          Row(
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            crossAxisAlignment: WrapCrossAlignment.center,
             children: [
-              Text('Transactions', style: Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w700)),
-              const Spacer(),
+              Text(
+                'Transactions',
+                style: Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w700),
+              ),
               PopupMenuButton<String>(
                 onSelected: (v) {
                   if (v == 'import') context.push('/import');
                   if (v == 'rules') context.push('/rules');
                 },
                 itemBuilder: (_) => const [
-                  PopupMenuItem(value: 'import', child: Text('Import CSV')),
+                  PopupMenuItem(value: 'import', child: Text('Import')),
                   PopupMenuItem(value: 'rules', child: Text('Category rules')),
                 ],
               ),
@@ -171,16 +177,28 @@ class _TransactionsPageState extends State<TransactionsPage> {
           if (!_loading && _items.isEmpty)
             const Card(child: Padding(padding: EdgeInsets.all(24), child: Text('No transactions this month.'))),
           if (!_loading && _items.isNotEmpty && wide)
-            _TransactionTable(
-              items: _items,
-              onDelete: _deleteTxn,
-              onFixCategory: _fixCategory,
+            Expanded(
+              child: _TransactionTable(
+                items: _items,
+                onDelete: _deleteTxn,
+                onFixCategory: _fixCategory,
+              ),
             ),
           if (!_loading && _items.isNotEmpty && !wide)
-            ..._items.map(
-              (t) => Padding(
-                padding: const EdgeInsets.only(bottom: 8),
-                child: _TransactionTile(item: t, onDelete: () => _deleteTxn(t['id']), onFix: () => _fixCategory(t)),
+            Expanded(
+              child: ListView.builder(
+                itemCount: _items.length,
+                itemBuilder: (context, i) {
+                  final t = _items[i] as Map<String, dynamic>;
+                  return Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: _TransactionTile(
+                      item: t,
+                      onDelete: () => _deleteTxn(t['id'] as String),
+                      onFix: () => _fixCategory(t),
+                    ),
+                  );
+                },
               ),
             ),
         ],
@@ -198,10 +216,9 @@ class _TransactionTable extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Card(
-      child: SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        child: DataTable(
+    return ScrollableTableFrame(
+      table: DataTable(
+          showCheckboxColumn: false,
           columnSpacing: 20,
           horizontalMargin: 16,
           columns: const [
@@ -244,40 +261,47 @@ class _TransactionTable extends StatelessWidget {
                     DataCell(
                       SizedBox(
                         width: 140,
+                        child: Text(
+                          '${t['needsReview'] == true ? '⚑ ' : ''}${t['categoryName'] ?? 'Uncategorized'}',
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                    ),
+                    DataCell(
+                      SizedBox(
+                        width: 100,
+                        child: Text(
+                          '${debit ? '−' : '+'}${formatInr(t['amount'])}',
+                          style: TextStyle(color: debit ? Colors.orange.shade800 : Colors.green.shade800),
+                        ),
+                      ),
+                    ),
+                    DataCell(
+                      SizedBox(
+                        width: 96,
                         child: Row(
+                          mainAxisSize: MainAxisSize.min,
                           children: [
-                            if (t['needsReview'] == true)
-                              Padding(
-                                padding: const EdgeInsets.only(right: 4),
-                                child: Icon(Icons.flag, size: 16, color: Colors.orange.shade700),
-                              ),
-                            Expanded(
-                              child: Text(
-                                '${t['categoryName'] ?? 'Uncategorized'}',
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
-                              ),
+                            IconButton(
+                              visualDensity: VisualDensity.compact,
+                              icon: const Icon(Icons.label_outline, size: 20),
+                              onPressed: () => onFixCategory(t),
+                            ),
+                            IconButton(
+                              visualDensity: VisualDensity.compact,
+                              icon: const Icon(Icons.delete_outline, size: 20),
+                              onPressed: () => onDelete(t['id'] as String),
                             ),
                           ],
                         ),
                       ),
                     ),
-                    DataCell(Text(
-                      '${debit ? '−' : '+'}${formatInr(t['amount'])}',
-                      style: TextStyle(color: debit ? Colors.orange.shade800 : Colors.green.shade800),
-                    )),
-                    DataCell(Row(
-                      children: [
-                        IconButton(icon: const Icon(Icons.label_outline), onPressed: () => onFixCategory(t)),
-                        IconButton(icon: const Icon(Icons.delete_outline), onPressed: () => onDelete(t['id'] as String)),
-                      ],
-                    )),
                   ],
                 );
               }(),
           ],
         ),
-      ),
     );
   }
 }
