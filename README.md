@@ -6,6 +6,8 @@ Personal and household expense tracking (India / INR): categories, budgets, net 
 
 **Backend:** Node.js API + PostgreSQL (self-host friendly).
 
+**Implementation doc (requirements, architecture, status, changelog):** [`docs/IMPLEMENTATION.md`](docs/IMPLEMENTATION.md) — update this as features ship.
+
 ## Quick start
 
 ### 1. Database
@@ -66,5 +68,3 @@ Account Aggregator: out of scope until you choose a TSP/partner.
 apps/api/      Node REST API + Postgres schema
 apps/flutter/  Flutter client (web, Android, iOS)
 ```
-
-Legacy React scaffold under `apps/web/` is unused; safe to delete.

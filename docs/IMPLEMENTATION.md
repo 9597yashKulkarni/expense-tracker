@@ -1,0 +1,420 @@
+# Expense Tracker — Implementation Document
+
+> **Living document.** Update this file whenever requirements change or a phase ships.  
+> **Last updated:** 2026-10-24 (IST)  
+> **Branch reference:** `cursor/expense-tracker-2c67`  
+> **Maintainers:** When you finish a feature, edit §5 (implemented), §6 (roadmap checkboxes), and add a line to §10 (changelog).
+
+---
+
+## 1. Product summary
+
+### 1.1 Problem
+
+Users (starting with the owner) track money in **Excel manually** — every debit/credit typed by hand, categories summed by hand, no automatic bank/UPI feed, no shared household view, no structured net worth.
+
+### 1.2 Solution
+
+A **self-hostable** expense and net-worth platform for **India (INR)** that:
+
+- Ingests spend from **SMS (Android)**, **bank email alerts**, **statement uploads**, and **manual/cash** entry (AA later, optional).
+- **Categorises** transactions (rules + user corrections; ML/LLM later for ambiguous lines).
+- Supports **monthly budgets** with **in-app** warnings (80% / 100%).
+- Supports **multi-user** accounts, **households**, and a **merged household dashboard** (spend + net worth from consented accounts).
+- Tracks **investments / net worth** via holdings and balance snapshots (CAS/statements later).
+
+### 1.3 Primary user today
+
+- **Owner-only** deployment first; **public signup** later on the same codebase.
+- Replaces personal Excel workflow before household automation is complete.
+
+### 1.4 Explicit non-goals (current)
+
+| Item | Status |
+|------|--------|
+| Account Aggregator (AA) | **Out of scope** until TSP/partner + budget |
+| Tax export / capital gains | Out of scope |
+| Bill reminders | Out of scope |
+| Push notifications for budgets | Out of scope (in-app only) |
+| Monetization / billing | Designed later, not implemented |
+| Splitwise-style IOU settlement | Lower priority than merged household view |
+
+---
+
+## 2. Locked requirements
+
+### 2.1 Users & households
+
+| Requirement | Decision |
+|-------------|----------|
+| Authentication | Email + password; JWT session (~30 days) |
+| Data isolation | Each user sees only their data by default |
+| Sharing | Owner grants access; members join **households** |
+| Household view | **Merged** view of **consented** linked accounts (spend + NW), not shared-bills-only |
+| Household size (proposed default) | Max **6** members (not enforced in code yet) |
+| Revoked share (proposed default) | Stop new sync; **keep** historical rows tagged (not built yet) |
+
+### 2.2 Money & accounts
+
+| Type | In scope |
+|------|----------|
+| Savings, current, credit card, UPI, cash (manual) | Yes |
+| Investments (MF, demat, FD, etc.) | Yes (manual holdings + snapshots) |
+| Liabilities (loan, CC balance) | Schema supports; UI partial |
+
+### 2.3 Ingestion strategy
+
+| Source | Platform | Phase |
+|--------|----------|-------|
+| Manual / paste | All | **Done (manual only)** |
+| Bank/UPI **SMS** | Android only | Planned |
+| **Email** alerts | All (incl. iOS) | Planned — default UX: **per-user forward address** |
+| **PDF/Excel** statements | All | Planned — incremental import after last row |
+| **AA** | All | Deferred (paid/regulatory) |
+
+**iOS:** No SMS inbox access; parity via email + upload + manual (+ AA later).
+
+### 2.4 Budgets & alerts
+
+- Per **category**, per **calendar month**, INR.
+- Alerts: **in-app only** (80% approaching, 100% at/over limit).
+- Dashboard surfaces **count** of categories in warning state.
+
+### 2.5 Hosting
+
+- **Self-hosted** initially (single operator).
+- Design for **multi-tenant** (`user_id` on all rows) before public launch.
+- Postgres required; Docker Compose provided; Homebrew Postgres also used in dev.
+
+### 2.6 Client technology
+
+| Layer | Choice | Notes |
+|-------|--------|-------|
+| Mobile + Web UI | **Flutter** (single codebase) | Web must **not** be a stretched phone UI |
+| Web (rejected path) | ~~React~~ | Removed; do not revive unless product direction changes |
+| API | Node.js (Express, ES modules) | |
+| Database | PostgreSQL 16 | Schema in `apps/api/db/init.sql` |
+
+---
+
+## 3. Architecture
+
+```mermaid
+flowchart TB
+  subgraph clients
+    WEB[Flutter Web]
+    AND[Flutter Android]
+    IOS[Flutter iOS]
+  end
+
+  subgraph backend
+    API[Node API :4000]
+    PG[(PostgreSQL)]
+  end
+
+  subgraph future
+    SMS[SMS parser]
+    MAIL[Inbound email]
+    FILE[Statement parser]
+  end
+
+  WEB --> API
+  AND --> API
+  IOS --> API
+  API --> PG
+  SMS -.-> API
+  MAIL -.-> API
+  FILE -.-> API
+```
+
+### 3.1 Repository layout
+
+```
+expense-tracker/
+├── docs/
+│   └── IMPLEMENTATION.md          ← this file
+├── docker-compose.yml             ← Postgres (port 5433 on host)
+├── package.json                   ← npm workspace (API only)
+├── apps/
+│   ├── api/
+│   │   ├── db/init.sql
+│   │   └── src/
+│   │       ├── index.js
+│   │       ├── routes/
+│   │       └── middleware/auth.js
+│   └── flutter/
+│       └── lib/
+│           ├── core/              ← API, auth, theme, layout
+│           ├── features/          ← screens by domain
+│           └── router/
+```
+
+### 3.2 Configuration
+
+| Variable | Location | Purpose |
+|----------|----------|---------|
+| `DATABASE_URL` | `apps/api/.env` | Postgres connection |
+| `JWT_SECRET` | `apps/api/.env` | Sign tokens |
+| `ALLOW_REGISTRATION` | `apps/api/.env` | `false` for private deploy |
+| `API_BASE` | Flutter `--dart-define` | API origin (required on device/emulator) |
+
+### 3.3 Security (current)
+
+- Passwords: bcrypt (12 rounds).
+- API: Bearer JWT on all routes except `/auth/*` and `/health`.
+- CORS: `origin: true` (dev-friendly; tighten for public production).
+- Raw SMS/email content: store in `transactions.raw_text` when ingested (future); encrypt at rest **not yet** implemented.
+
+---
+
+## 4. Data model
+
+Defined in `apps/api/db/init.sql`.
+
+| Table | Purpose |
+|-------|---------|
+| `users` | Account + profile |
+| `households` | Shared group (schema only; **API/UI not wired**) |
+| `household_members` | Membership roles |
+| `categories` | Per-user categories; system set seeded on register |
+| `financial_accounts` | Bank/cash/investment/loan accounts |
+| `transactions` | Cashflow lines; `dedupe_key` for idempotency |
+| `budgets` | Monthly limit per category |
+| `holdings` | Investment positions (manual) |
+| `balance_snapshots` | Point-in-time account balance for NW |
+
+### 4.1 Dedupe
+
+`transactions.dedupe_key` — hash of user + account + date + amount + direction + payee (manual/API). Unique per user prevents duplicate manual entries; will be extended for SMS/email/statement matching.
+
+### 4.2 Default categories (seeded on register)
+
+Food, Groceries, Transport, Rent, Utilities, Shopping, Health, Entertainment, Education, Fees, Transfer, Investments (outflow), Other; Salary + Other income. See `apps/api/src/defaultCategories.js`.
+
+---
+
+## 5. Implemented (as of last update)
+
+### 5.1 Backend API
+
+| Method | Path | Status | Notes |
+|--------|------|--------|-------|
+| GET | `/health` | Done | DB ping |
+| POST | `/auth/register` | Done | Seeds categories |
+| POST | `/auth/login` | Done | |
+| GET | `/me` | Done | |
+| GET/POST | `/categories` | Done | |
+| GET/POST/PATCH | `/accounts` | Done | |
+| GET/POST | `/transactions` | Done | `?month=YYYY-MM` |
+| PATCH | `/transactions/:id/category` | Done | |
+| GET/PUT | `/budgets` | Done | Spent + alert level in GET |
+| GET | `/dashboard/summary` | Done | Month totals, by category, NW assets sum, budget alert count |
+| GET/POST | `/holdings` | Done | |
+| POST | `/holdings/snapshots` | Done | Balance snapshot for NW |
+
+**Not implemented:** household CRUD, invites, share flags enforcement, email webhook, SMS, file upload, categorisation rules engine, recurring detection.
+
+### 5.2 Flutter client
+
+| Feature | Status | Notes |
+|---------|--------|-------|
+| Auth (login/register/logout) | Done | `shared_preferences` token |
+| Adaptive shell | Done | Bottom nav / rail / extended rail |
+| Dashboard | Done | Tiered layout (1 / 2 / 4 column stats) |
+| Transactions | Done | Table on wide; add dialog |
+| Accounts | Done | Grid columns by width; add dialog |
+| Budgets | Done | Progress + alerts; set budget |
+| Net worth | Done | Manual holdings; summary card |
+| Android SMS | Not started | |
+| iOS / web parity | Web + manual OK | |
+
+### 5.3 Adaptive UI breakpoints
+
+Implemented in `apps/flutter/lib/core/layout/breakpoints.dart` and `adaptive_shell.dart`.
+
+| Tier | Width (px) | Navigation | Content max width |
+|------|------------|------------|-------------------|
+| Compact | ≤ 839 | Bottom `NavigationBar` | 600px centered |
+| Medium | 840–1199 | Icon `NavigationRail` | 960px |
+| Expanded | ≥ 1200 | Extended rail + sign-out footer | 1280px |
+
+Additional UX:
+
+- Wide **login**: split hero + form.
+- **SelectionArea** on shell body (web copy/paste).
+- **DataTable** for transactions/holdings on non-compact tiers.
+
+### 5.4 Local run (verified approach)
+
+1. Postgres: `docker compose up -d db` **or** Homebrew `postgresql@16` on 5432.
+2. Apply schema: `psql … -f apps/api/db/init.sql` (once per DB).
+3. `npm run dev:api` from `expense-tracker/`.
+4. `flutter run -d chrome --dart-define=API_BASE=http://localhost:4000`  
+   Web server example: `--web-port=8088`.
+
+---
+
+## 6. Roadmap & requirement traceability
+
+Use checkboxes here; mirror status in §5 when completing work.
+
+### Phase 0 — Core ledger (manual)
+
+- [x] User registration / login
+- [x] Financial accounts CRUD (basic)
+- [x] Manual transactions
+- [x] Categories (system seed + list)
+- [x] Monthly budgets + in-app alert fields
+- [x] Dashboard summary
+- [x] Manual holdings + balance snapshots (net worth v0)
+- [x] Flutter adaptive web shell
+- [ ] User-defined categorisation rules + “apply to similar”
+- [ ] Transaction edit/delete
+- [ ] Liability balances in NW total
+
+### Phase 1 — Personal automation
+
+- [ ] Inbound email (forward-to unique address) + parsers (top banks)
+- [ ] Dedupe across email vs manual
+- [ ] Review queue (failed / uncategorised)
+- [ ] Excel/CSV statement upload
+- [ ] Incremental import watermark per account
+- [ ] PDF statements (bank-by-bank)
+
+### Phase 2 — Android SMS
+
+- [ ] SMS permission + template parsers (HDFC/ICICI/SBI/UPI)
+- [ ] Dedupe SMS vs email vs statement
+- [ ] Play policy compliance review
+
+### Phase 3 — Household
+
+- [ ] Create/join household, invites
+- [ ] Per-account “share with household” enforcement
+- [ ] Merged spend dashboard (consented accounts only)
+- [ ] Merged net worth view
+- [ ] Household budgets (optional)
+
+### Phase 4 — Investments depth
+
+- [ ] CAS (CDSL/NSDL) PDF import
+- [ ] NAV/price refresh (AMFI / quotes) — manual refresh button
+- [ ] Broker statement parsers
+
+### Phase 5 — Production readiness
+
+- [ ] `ALLOW_REGISTRATION=false` + admin bootstrap
+- [ ] TLS, backups, privacy policy
+- [ ] Encryption at rest for raw ingestion payloads
+- [ ] Rate limiting / CAPTCHA for public signup
+
+### Phase 6 — Account Aggregator (optional)
+
+- [ ] TSP selection, consent UI, fetch pipeline
+- [ ] Pro pricing model if monetized
+
+---
+
+## 7. Future: monetization (not implemented)
+
+Documented for later; no code.
+
+| Model | Notes |
+|-------|-------|
+| Freemium | Free manual tier; Pro for SMS/email/upload/household size |
+| Household subscription | One plan covers N members |
+| AA pass-through | Pro includes N syncs/month above TSP cost |
+
+---
+
+## 8. How to update this document
+
+When **requirements change** (user decision, new phase, deferral):
+
+1. Edit **§2 Locked requirements** — add a row or strike through deferred items.
+2. Adjust **§6 Roadmap** checkboxes and phase descriptions.
+3. If shipped, move details to **§5 Implemented** (API table + Flutter table).
+4. Add a **§10 Changelog** entry with date (IST) and one-line summary.
+5. Bump **Last updated** at the top.
+
+When **adding API endpoints**, document Method, Path, request/response shape in §5.1 or a new appendix.
+
+When **changing breakpoints or navigation**, update §5.3 and `breakpoints.dart` comment block.
+
+**Prompt for agents:** “Update `expense-tracker/docs/IMPLEMENTATION.md` to reflect …”
+
+---
+
+## 9. Open decisions
+
+| # | Question | Default if unset |
+|---|----------|------------------|
+| 1 | Which banks to parse first (email/SMS)? | Owner’s personal banks |
+| 2 | Enforce max 6 household members? | Yes at Phase 3 |
+| 3 | Separate git repo vs monorepo folder? | Currently under `cursor-digest-dashboard/expense-tracker/` |
+
+---
+
+## 10. Changelog
+
+| Date (IST) | Change |
+|------------|--------|
+| 2026-10-24 | Initial implementation doc. Phase 0 API + Flutter adaptive client. Requirements consolidated from discovery (Excel manual user, INR, household merged view, budgets in-app, AA OOS, Flutter-only UI). React web scaffold removed. |
+
+---
+
+## Appendix A — API request examples
+
+### Register
+
+```http
+POST /auth/register
+Content-Type: application/json
+
+{
+  "email": "you@example.com",
+  "password": "minimum8",
+  "displayName": "Yash"
+}
+```
+
+### Create transaction
+
+```http
+POST /transactions
+Authorization: Bearer <token>
+
+{
+  "accountId": "<uuid>",
+  "categoryId": "<uuid>",
+  "bookedAt": "2026-10-24",
+  "amount": 450,
+  "direction": "debit",
+  "payee": "Swiggy"
+}
+```
+
+### Set budget
+
+```http
+PUT /budgets
+Authorization: Bearer <token>
+
+{
+  "categoryId": "<uuid>",
+  "month": "2026-10",
+  "limitAmount": 5000
+}
+```
+
+---
+
+## Appendix B — Related files
+
+| Topic | File |
+|-------|------|
+| DB schema | `apps/api/db/init.sql` |
+| API entry | `apps/api/src/index.js` |
+| Adaptive layout | `apps/flutter/lib/core/layout/` |
+| Router | `apps/flutter/lib/router/app_router.dart` |
+| Quick start | `README.md` |
