@@ -4,6 +4,9 @@ import 'package:provider/provider.dart';
 import '../../core/api/api_client.dart';
 import '../../core/layout/breakpoints.dart';
 import '../../core/utils/format_inr.dart';
+import '../../core/widgets/empty_state.dart';
+import '../../core/widgets/month_chips.dart';
+import '../../core/widgets/page_header.dart';
 
 class BudgetsPage extends StatefulWidget {
   const BudgetsPage({super.key});
@@ -16,6 +19,7 @@ class _BudgetsPageState extends State<BudgetsPage> {
   String _month = currentMonthKey();
   List<dynamic> _budgets = [];
   List<dynamic> _categories = [];
+  List<dynamic> _activeMonths = [];
   bool _loading = true;
 
   @override
@@ -28,8 +32,26 @@ class _BudgetsPageState extends State<BudgetsPage> {
     setState(() => _loading = true);
     final api = context.read<ApiClient>();
     _categories = (await api.getList('/categories')).where((c) => c['kind'] == 'expense').toList();
+    final dash = await api.get('/dashboard/summary?month=$_month');
+    _activeMonths = (dash['activeMonths'] as List?) ?? [];
     _budgets = await api.getList('/budgets?month=$_month');
     setState(() => _loading = false);
+  }
+
+  Future<void> _pickMonth() async {
+    final parts = _month.split('-');
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: DateTime(int.parse(parts[0]), int.parse(parts[1])),
+      firstDate: DateTime(2020),
+      lastDate: DateTime(2030),
+    );
+    if (picked != null) {
+      setState(() {
+        _month = '${picked.year}-${picked.month.toString().padLeft(2, '0')}';
+      });
+      _load();
+    }
   }
 
   Future<void> _setBudget() async {
@@ -89,65 +111,53 @@ class _BudgetsPageState extends State<BudgetsPage> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
-            children: [
-              Text('Budgets', style: Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w700)),
-              const Spacer(),
-              OutlinedButton.icon(
-                onPressed: () async {
-                  final parts = _month.split('-');
-                  final picked = await showDatePicker(
-                    context: context,
-                    initialDate: DateTime(int.parse(parts[0]), int.parse(parts[1])),
-                    firstDate: DateTime(2020),
-                    lastDate: DateTime(2030),
-                  );
-                  if (picked != null) {
-                    setState(() {
-                      _month = '${picked.year}-${picked.month.toString().padLeft(2, '0')}';
-                    });
-                    _load();
-                  }
-                },
-                icon: const Icon(Icons.calendar_month),
-                label: Text('Month: $_month'),
-              ),
-              const SizedBox(width: 8),
-              FilledButton.icon(onPressed: _setBudget, icon: const Icon(Icons.add), label: const Text('Set budget')),
+          PageHeader(
+            title: 'Budgets',
+            subtitle: 'Monthly spending limits by category. Match the month of your bank import.',
+            actions: [
+              FilledButton.icon(onPressed: _setBudget, icon: const Icon(Icons.add, size: 18), label: const Text('Set budget')),
             ],
           ),
-          Padding(
-            padding: const EdgeInsets.only(top: 8),
-            child: Text(
-              'Budgets track spending (debits) per category for the selected month — match the month of your bank import (e.g. 2026-06).',
-              style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    color: Theme.of(context).colorScheme.onSurfaceVariant,
-                  ),
-            ),
+          MonthChipBar(
+            selectedMonth: _month,
+            activeMonths: _activeMonths,
+            onSelected: (m) {
+              setState(() => _month = m);
+              _load();
+            },
+            onPickCustom: _pickMonth,
           ),
           const SizedBox(height: 16),
           if (_loading) const LinearProgressIndicator(),
           if (!_loading && _budgets.isEmpty)
-            const Card(child: Padding(padding: EdgeInsets.all(24), child: Text('No budgets for this month yet.'))),
+            const EmptyState(
+              icon: Icons.track_changes,
+              title: 'No budgets this month',
+              message: 'Set a limit on a category to track spending against it.',
+            ),
           if (!_loading && _budgets.isNotEmpty)
-            tier == LayoutTier.compact
-                ? Column(
-                    children: [
-                      for (final b in _budgets)
-                        Padding(padding: const EdgeInsets.only(bottom: 12), child: _BudgetCard(data: b)),
-                    ],
-                  )
-                : Wrap(
-                    spacing: 16,
-                    runSpacing: 16,
-                    children: [
-                      for (final b in _budgets)
-                        SizedBox(
-                          width: tier == LayoutTier.expanded ? 360 : 320,
-                          child: _BudgetCard(data: b),
-                        ),
-                    ],
-                  ),
+            Expanded(
+              child: SingleChildScrollView(
+                child: tier == LayoutTier.compact
+                    ? Column(
+                        children: [
+                          for (final b in _budgets)
+                            Padding(padding: const EdgeInsets.only(bottom: 12), child: _BudgetCard(data: b)),
+                        ],
+                      )
+                    : Wrap(
+                        spacing: 16,
+                        runSpacing: 16,
+                        children: [
+                          for (final b in _budgets)
+                            SizedBox(
+                              width: tier == LayoutTier.expanded ? 360 : 320,
+                              child: _BudgetCard(data: b),
+                            ),
+                        ],
+                      ),
+              ),
+            ),
         ],
       ),
     );
@@ -165,8 +175,11 @@ class _BudgetCard extends StatelessWidget {
     final pct = (m['percentUsed'] as num?)?.toInt() ?? 0;
     final alert = m['alert'] as String?;
     Color? barColor;
-    if (alert == 'over') barColor = Theme.of(context).colorScheme.error;
-    else if (alert == 'warning') barColor = Colors.orange;
+    if (alert == 'over') {
+      barColor = Theme.of(context).colorScheme.error;
+    } else if (alert == 'warning') {
+      barColor = Colors.orange;
+    }
 
     return Card(
       child: Padding(
@@ -175,13 +188,24 @@ class _BudgetCard extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text('${m['categoryIcon'] ?? ''} ${m['categoryName']}', style: Theme.of(context).textTheme.titleSmall),
-            const SizedBox(height: 8),
-            LinearProgressIndicator(value: (pct / 100).clamp(0, 1), color: barColor),
-            const SizedBox(height: 8),
-            Text('${formatInr(m['spent'])} of ${formatInr(m['limitAmount'])} ($pct%)'),
+            const SizedBox(height: 10),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(4),
+              child: LinearProgressIndicator(
+                value: (pct / 100).clamp(0, 1),
+                minHeight: 8,
+                color: barColor ?? Theme.of(context).colorScheme.primary,
+                backgroundColor: Theme.of(context).colorScheme.surfaceContainerHighest,
+              ),
+            ),
+            const SizedBox(height: 10),
+            Text(
+              '${formatInr(m['spent'])} of ${formatInr(m['limitAmount'])} · $pct%',
+              style: Theme.of(context).textTheme.bodyMedium,
+            ),
             if (alert != null)
               Padding(
-                padding: const EdgeInsets.only(top: 6),
+                padding: const EdgeInsets.only(top: 8),
                 child: Text(
                   alert == 'over' ? 'Over budget' : 'Approaching limit',
                   style: TextStyle(color: barColor, fontWeight: FontWeight.w600, fontSize: 12),

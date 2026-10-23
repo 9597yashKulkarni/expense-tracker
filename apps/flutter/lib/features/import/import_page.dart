@@ -9,6 +9,8 @@ import '../../core/api/api_client.dart';
 import '../../core/layout/breakpoints.dart';
 import '../../core/utils/csv_statement_parser.dart';
 import '../../core/utils/display_text.dart';
+import '../../core/utils/format_inr.dart';
+import '../../core/widgets/page_header.dart';
 
 class ImportPage extends StatefulWidget {
   const ImportPage({super.key});
@@ -153,6 +155,11 @@ class _ImportPageState extends State<ImportPage> with SingleTickerProviderStateM
         throw ApiException('Choose a CSV, Excel, or PDF file first');
       }
       setState(() => _result = res);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Imported ${res['inserted'] ?? 0} new rows')),
+        );
+      }
     } catch (e) {
       setState(() => _error = e.toString());
     } finally {
@@ -197,25 +204,38 @@ class _ImportPageState extends State<ImportPage> with SingleTickerProviderStateM
     return AdaptiveContent(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
-        mainAxisSize: MainAxisSize.max,
         children: [
-          Text('Import', style: Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w700)),
-          TabBar(
-            controller: _tabs,
-            tabs: const [
-              Tab(text: 'Files', icon: Icon(Icons.upload_file)),
-              Tab(text: 'Email', icon: Icon(Icons.mail_outline)),
-            ],
+          const PageHeader(
+            title: 'Import',
+            subtitle: 'Upload a bank PDF or spreadsheet, or paste a transaction alert email.',
           ),
-          const SizedBox(height: 12),
+          Card(
+            child: TabBar(
+              controller: _tabs,
+              tabs: const [
+                Tab(text: 'Files', height: 48, icon: Icon(Icons.upload_file_outlined)),
+                Tab(text: 'Email', height: 48, icon: Icon(Icons.mail_outline)),
+              ],
+            ),
+          ),
+          const SizedBox(height: 16),
           _accountPicker(),
           SwitchListTile(
             contentPadding: EdgeInsets.zero,
-            title: const Text('Incremental import'),
-            subtitle: const Text('Skip rows already imported for this account'),
+            title: const Text('Skip duplicates'),
+            subtitle: const Text('Incremental import — don’t insert rows already on this account'),
             value: _incremental,
             onChanged: (v) => setState(() => _incremental = v),
           ),
+          if (_error != null)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: Text(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
+            ),
+          if (_result != null) ...[
+            _resultCard(),
+            const SizedBox(height: 12),
+          ],
           Expanded(
             child: TabBarView(
               controller: _tabs,
@@ -225,8 +245,6 @@ class _ImportPageState extends State<ImportPage> with SingleTickerProviderStateM
               ],
             ),
           ),
-          if (_error != null) Text(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
-          if (_result != null) _resultCard(),
         ],
       ),
     );
@@ -235,7 +253,7 @@ class _ImportPageState extends State<ImportPage> with SingleTickerProviderStateM
   Widget _accountPicker() {
     return DropdownButtonFormField<String>(
       value: _accountId,
-      decoration: const InputDecoration(labelText: 'Target account'),
+      decoration: const InputDecoration(labelText: 'Import into account'),
       items: [
         for (final a in _accounts)
           DropdownMenuItem(value: a['id'] as String, child: Text(a['name'] as String)),
@@ -247,25 +265,46 @@ class _ImportPageState extends State<ImportPage> with SingleTickerProviderStateM
   Widget _filesTab() {
     return ListView(
       children: [
-        Text(
-          'CSV (client parse), Excel (.xlsx), or bank PDF (server parse). PDF: HDFC, ICICI, SBI, Axis, Standard Chartered (SCBL).',
-          style: Theme.of(context).textTheme.bodySmall,
+        _UploadDropCard(
+          fileName: _fileName,
+          rowCount: _preview.length,
+          busy: _busy,
+          onPick: _pickFile,
+          onImport: _uploadFile,
         ),
-        const SizedBox(height: 12),
-        OutlinedButton.icon(onPressed: _pickFile, icon: const Icon(Icons.folder_open), label: Text(_fileName ?? 'Choose file')),
-        if (_preview.isNotEmpty) Text('${_preview.length} rows ready'),
         const SizedBox(height: 8),
-        FilledButton(onPressed: _busy ? null : _uploadFile, child: Text(_busy ? 'Working…' : 'Import file')),
+        Text(
+          'Supported: CSV (parsed here), Excel (.xlsx), PDF (HDFC, ICICI, SBI, Axis, Standard Chartered).',
+          style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
+        ),
         if (_preview.isNotEmpty) ...[
-          const SizedBox(height: 16),
-          Text('Preview', style: Theme.of(context).textTheme.titleSmall),
-          ..._preview.take(5).map(
-                (r) => Text(
-                  '${r['bookedAt']} ${r['direction']} ${r['amount']} ${formatPayeeLabel(r['payee'])}',
+          const SizedBox(height: 20),
+          Text('Preview (first 5)', style: Theme.of(context).textTheme.titleSmall),
+          const SizedBox(height: 8),
+          ..._preview.take(5).map((r) {
+            final debit = r['direction'] == 'debit';
+            return Card(
+              margin: const EdgeInsets.only(bottom: 8),
+              child: ListTile(
+                dense: true,
+                title: Text(
+                  formatPayeeLabel(r['payee'], maxLen: 60),
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                 ),
+                subtitle: Text('${r['bookedAt']} · ${debit ? 'Spent' : 'Received'}'),
+                trailing: Text(
+                  formatInr(r['amount']),
+                  style: TextStyle(
+                    fontWeight: FontWeight.w600,
+                    color: debit ? const Color(0xFFC2410C) : const Color(0xFF15803D),
+                  ),
+                ),
               ),
+            );
+          }),
         ],
       ],
     );
@@ -276,43 +315,52 @@ class _ImportPageState extends State<ImportPage> with SingleTickerProviderStateM
     return ListView(
       children: [
         if (address != null) ...[
-          Text('Forward bank alerts to:', style: Theme.of(context).textTheme.titleSmall),
-          SelectableText(address, style: const TextStyle(fontWeight: FontWeight.w600)),
-          TextButton.icon(
-            onPressed: () {
-              Clipboard.setData(ClipboardData(text: address));
-              ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Address copied')));
-            },
-            icon: const Icon(Icons.copy),
-            label: const Text('Copy address'),
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('Forward bank alerts to', style: Theme.of(context).textTheme.titleSmall),
+                  const SizedBox(height: 8),
+                  SelectableText(address, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 15)),
+                  const SizedBox(height: 8),
+                  FilledButton.tonalIcon(
+                    onPressed: () {
+                      Clipboard.setData(ClipboardData(text: address));
+                      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Address copied')));
+                    },
+                    icon: const Icon(Icons.copy, size: 18),
+                    label: const Text('Copy address'),
+                  ),
+                ],
+              ),
+            ),
           ),
-          const SizedBox(height: 8),
-          Text(
-            'Hook up Cloudflare Email Routing / Mailgun to POST parsed mail to '
-            'POST /webhooks/inbound-email with secret (see IMPLEMENTATION.md).',
-            style: Theme.of(context).textTheme.bodySmall,
-          ),
-          const Divider(height: 32),
+          const SizedBox(height: 16),
         ],
-        Text('Or paste an alert email now', style: Theme.of(context).textTheme.titleSmall),
-        TextField(controller: _emailSubject, decoration: const InputDecoration(labelText: 'Subject')),
+        Text('Paste an alert now', style: Theme.of(context).textTheme.titleSmall),
         const SizedBox(height: 8),
+        TextField(controller: _emailSubject, decoration: const InputDecoration(labelText: 'Subject')),
+        const SizedBox(height: 12),
         TextField(
           controller: _emailBody,
           decoration: const InputDecoration(labelText: 'Email body', alignLabelWithHint: true),
           maxLines: 8,
         ),
-        const SizedBox(height: 8),
+        const SizedBox(height: 12),
         Wrap(
           spacing: 8,
+          runSpacing: 8,
           children: [
-            OutlinedButton(onPressed: _busy ? null : () => _importEmail(dryRun: true), child: const Text('Preview parse')),
+            OutlinedButton(onPressed: _busy ? null : () => _importEmail(dryRun: true), child: const Text('Preview')),
             FilledButton(onPressed: _busy ? null : () => _importEmail(), child: const Text('Import email')),
           ],
         ),
         if (_inboundEmail != null) ...[
-          const SizedBox(height: 16),
+          const SizedBox(height: 24),
           Text('Default account for forwarded mail', style: Theme.of(context).textTheme.titleSmall),
+          const SizedBox(height: 8),
           DropdownButtonFormField<String?>(
             value: _inboundEmail!['defaultAccountId'] as String? ?? _accountId,
             items: [
@@ -328,16 +376,100 @@ class _ImportPageState extends State<ImportPage> with SingleTickerProviderStateM
 
   Widget _resultCard() {
     final r = _result!;
+    final dry = r['dryRun'] == true;
     return Card(
-      child: ListTile(
-        title: const Text('Last operation'),
-        subtitle: Text(
-          r['dryRun'] == true
-              ? 'Parsed ${r['parsed']} rows (preview only)'
-              : 'Inserted ${r['inserted'] ?? 0}, duplicates ${r['duplicates'] ?? 0}, '
-                  'rejected ${r['rejected'] ?? 0}. '
-                  '${r['needsReview'] ?? 0} still need a budget category — open Transactions and use Auto-match or assign manually.'
-                  '${r['bank'] != null ? ' · PDF: ${r['bank']}' : ''}',
+      color: Theme.of(context).colorScheme.primaryContainer.withValues(alpha: 0.4),
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              dry ? 'Parse preview' : 'Import complete',
+              style: Theme.of(context).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w600),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              dry
+                  ? '${r['parsed']} rows parsed (not saved yet)'
+                  : 'Inserted ${r['inserted'] ?? 0}, skipped ${r['duplicates'] ?? 0} duplicates, '
+                      'rejected ${r['rejected'] ?? 0}.${r['bank'] != null ? ' Bank: ${r['bank']}.' : ''}',
+            ),
+            if (!dry && ((r['needsReview'] as num?) ?? 0) > 0) ...[
+              const SizedBox(height: 8),
+              Text(
+                '${r['needsReview']} still need categories — open Transactions and tap Auto-match.',
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _UploadDropCard extends StatelessWidget {
+  const _UploadDropCard({
+    required this.fileName,
+    required this.rowCount,
+    required this.busy,
+    required this.onPick,
+    required this.onImport,
+  });
+
+  final String? fileName;
+  final int rowCount;
+  final bool busy;
+  final VoidCallback onPick;
+  final VoidCallback onImport;
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    return Card(
+      child: InkWell(
+        borderRadius: BorderRadius.circular(16),
+        onTap: busy ? null : onPick,
+        child: Container(
+          width: double.infinity,
+          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 28),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: cs.outline.withValues(alpha: 0.35), width: 1.5),
+          ),
+          child: Column(
+            children: [
+              Icon(Icons.cloud_upload_outlined, size: 40, color: cs.primary),
+              const SizedBox(height: 12),
+              Text(
+                fileName ?? 'Choose CSV, Excel, or PDF',
+                style: Theme.of(context).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w600),
+                textAlign: TextAlign.center,
+              ),
+              if (rowCount > 0)
+                Padding(
+                  padding: const EdgeInsets.only(top: 6),
+                  child: Text('$rowCount rows ready to import', style: Theme.of(context).textTheme.bodySmall),
+                ),
+              const SizedBox(height: 16),
+              Wrap(
+                spacing: 8,
+                alignment: WrapAlignment.center,
+                children: [
+                  OutlinedButton.icon(
+                    onPressed: busy ? null : onPick,
+                    icon: const Icon(Icons.folder_open, size: 18),
+                    label: Text(fileName == null ? 'Browse…' : 'Change file'),
+                  ),
+                  FilledButton(
+                    onPressed: busy || fileName == null ? null : onImport,
+                    child: Text(busy ? 'Working…' : 'Import'),
+                  ),
+                ],
+              ),
+            ],
+          ),
         ),
       ),
     );

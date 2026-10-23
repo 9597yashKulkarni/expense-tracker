@@ -31,6 +31,12 @@ const shellDestinations = [
     path: '/transactions',
   ),
   ShellDestination(
+    label: 'Import',
+    icon: Icons.upload_file_outlined,
+    selectedIcon: Icons.upload_file,
+    path: '/import',
+  ),
+  ShellDestination(
     label: 'Accounts',
     icon: Icons.account_balance_outlined,
     selectedIcon: Icons.account_balance,
@@ -91,6 +97,7 @@ class AdaptiveShell extends StatelessWidget {
         body: SelectionArea(child: child),
         bottomNavigationBar: NavigationBar(
           selectedIndex: index,
+          labelBehavior: NavigationDestinationLabelBehavior.onlyShowSelected,
           onDestinationSelected: (i) => context.go(shellDestinations[i].path),
           destinations: [
             for (final d in shellDestinations)

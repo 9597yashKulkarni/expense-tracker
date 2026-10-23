@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import '../../core/api/api_client.dart';
 import '../../core/layout/breakpoints.dart';
+import '../../core/widgets/page_header.dart';
 
 class AccountsPage extends StatefulWidget {
   const AccountsPage({super.key});
@@ -49,14 +50,13 @@ class _AccountsPageState extends State<AccountsPage> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
-            children: [
-              Text('Accounts', style: Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w700)),
-              const Spacer(),
-              FilledButton.icon(onPressed: _add, icon: const Icon(Icons.add), label: const Text('Add account')),
+          PageHeader(
+            title: 'Accounts',
+            subtitle: 'Bank accounts and wallets you import statements into.',
+            actions: [
+              FilledButton.icon(onPressed: _add, icon: const Icon(Icons.add, size: 18), label: const Text('Add account')),
             ],
           ),
-          const SizedBox(height: 16),
           if (_loading) const LinearProgressIndicator(),
           if (!_loading)
             GridView.builder(
