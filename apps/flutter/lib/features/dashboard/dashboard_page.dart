@@ -55,6 +55,14 @@ class _DashboardPageState extends State<DashboardPage> {
           const SizedBox(height: 16),
           if (_loading) const LinearProgressIndicator(),
           if (_error != null) Text(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
+          if (_data != null && !_loading)
+            _MonthActivityHint(
+              data: _data!,
+              onPickMonth: (m) {
+                setState(() => _month = m);
+                _load();
+              },
+            ),
           if (_data != null && !_loading) _DashboardBody(data: _data!, tier: tier),
         ],
       ),
@@ -119,6 +127,39 @@ class _Header extends StatelessWidget {
   }
 }
 
+class _MonthActivityHint extends StatelessWidget {
+  const _MonthActivityHint({required this.data, required this.onPickMonth});
+
+  final Map<String, dynamic> data;
+  final void Function(String month) onPickMonth;
+
+  @override
+  Widget build(BuildContext context) {
+    final count = (data['transactionCount'] as num?)?.toInt() ?? 0;
+    final month = data['month'] as String? ?? '';
+    final active = (data['activeMonths'] as List?) ?? [];
+    if (count > 0 || active.isEmpty) return const SizedBox.shrink();
+    final first = active.first as Map<String, dynamic>;
+    final suggested = first['month'] as String;
+    final suggestedCount = first['count'];
+    return Card(
+      margin: const EdgeInsets.only(bottom: 16),
+      child: ListTile(
+        leading: const Icon(Icons.calendar_month),
+        title: Text('No activity in $month'),
+        subtitle: Text(
+          'Your imported statement is probably under $suggested ($suggestedCount transactions). '
+          'Salary and petrol categories only show for the month they were booked.',
+        ),
+        trailing: FilledButton(
+          onPressed: () => onPickMonth(suggested),
+          child: Text('View $suggested'),
+        ),
+      ),
+    );
+  }
+}
+
 class _DashboardBody extends StatelessWidget {
   const _DashboardBody({required this.data, required this.tier});
 
@@ -134,6 +175,7 @@ class _DashboardBody extends StatelessWidget {
     final review = (data['reviewQueueCount'] as num?)?.toInt() ?? 0;
     final alerts = (data['budgetAlertsCount'] as num?)?.toInt() ?? 0;
     final categories = (data['spendByCategory'] as List?) ?? [];
+    final incomeCategories = (data['incomeByCategory'] as List?) ?? [];
 
     final statCards = [
       _StatCard(label: 'Expenses', value: formatInr(expenses), icon: Icons.arrow_downward, color: Colors.orange),
@@ -142,7 +184,16 @@ class _DashboardBody extends StatelessWidget {
       _StatCard(label: 'Net worth', value: formatInr(nw), icon: Icons.diamond, color: Colors.teal),
     ];
 
-    final categoryPanel = _CategoryPanel(categories: categories);
+    final categoryPanel = _CategoryPanel(
+      title: 'Spending by category',
+      emptyMessage: 'No categorised spending this month. Pick month 2026-06 if you imported June.',
+      categories: categories,
+    );
+    final incomePanel = _CategoryPanel(
+      title: 'Income by category',
+      emptyMessage: 'Salary and other credits appear here once categorised (not under spending).',
+      categories: incomeCategories,
+    );
     final alertsPanel = _AlertsPanel(count: alerts, reviewCount: review);
 
     if (tier == LayoutTier.compact) {
@@ -151,6 +202,8 @@ class _DashboardBody extends StatelessWidget {
           ...statCards.map((c) => Padding(padding: const EdgeInsets.only(bottom: 12), child: c)),
           const SizedBox(height: 8),
           categoryPanel,
+          const SizedBox(height: 12),
+          incomePanel,
           const SizedBox(height: 12),
           alertsPanel,
         ],
@@ -175,7 +228,7 @@ class _DashboardBody extends StatelessWidget {
             children: [
               Expanded(flex: 3, child: categoryPanel),
               const SizedBox(width: 16),
-              Expanded(flex: 2, child: alertsPanel),
+              Expanded(flex: 2, child: Column(children: [incomePanel, const SizedBox(height: 12), alertsPanel])),
             ],
           ),
         ],
@@ -201,7 +254,15 @@ class _DashboardBody extends StatelessWidget {
             children: [
               Expanded(flex: 2, child: categoryPanel),
               const SizedBox(width: 20),
-              Expanded(child: alertsPanel),
+              Expanded(
+                child: Column(
+                  children: [
+                    incomePanel,
+                    const SizedBox(height: 20),
+                    Expanded(child: alertsPanel),
+                  ],
+                ),
+              ),
             ],
           ),
         ),
@@ -250,8 +311,14 @@ class _StatCard extends StatelessWidget {
 }
 
 class _CategoryPanel extends StatelessWidget {
-  const _CategoryPanel({required this.categories});
+  const _CategoryPanel({
+    required this.title,
+    required this.emptyMessage,
+    required this.categories,
+  });
 
+  final String title;
+  final String emptyMessage;
   final List<dynamic> categories;
 
   @override
@@ -262,10 +329,10 @@ class _CategoryPanel extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('Spend by category', style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600)),
+            Text(title, style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600)),
             const SizedBox(height: 16),
             if (categories.isEmpty)
-              Text('No spending this month yet.', style: Theme.of(context).textTheme.bodyMedium)
+              Text(emptyMessage, style: Theme.of(context).textTheme.bodyMedium)
             else
               ...categories.map((c) {
                 final m = c as Map<String, dynamic>;

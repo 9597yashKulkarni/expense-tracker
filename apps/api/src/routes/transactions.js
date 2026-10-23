@@ -4,6 +4,7 @@ import { query } from '../db.js';
 import { requireAuth } from '../middleware/auth.js';
 import { insertTransaction } from '../services/insertTransaction.js';
 import { resolveCategory } from '../services/categorize.js';
+import { assertCategoryMatchesDirection } from '../services/categoryValidation.js';
 
 const router = Router();
 
@@ -95,6 +96,13 @@ router.patch('/:id', requireAuth, async (req, res) => {
   if (d.categoryId === undefined && (d.payee || d.note)) {
     categoryId = await resolveCategory(req.userId, { payee, note, rawText: cur.raw_text }, direction);
   }
+  if (categoryId) {
+    try {
+      await assertCategoryMatchesDirection(req.userId, categoryId, direction);
+    } catch (e) {
+      return res.status(e.status || 400).json({ error: e.message });
+    }
+  }
   const needsReview = !categoryId;
 
   await query(
@@ -149,6 +157,18 @@ router.patch('/:id/category', requireAuth, async (req, res) => {
     req.params.id,
   ]);
   if (!existing.rows.length) return res.status(404).json({ error: 'Not found' });
+
+  const txn = await query('SELECT direction FROM transactions WHERE user_id = $1 AND id = $2', [
+    req.userId,
+    req.params.id,
+  ]);
+  if (categoryId) {
+    try {
+      await assertCategoryMatchesDirection(req.userId, categoryId, txn.rows[0].direction);
+    } catch (e) {
+      return res.status(e.status || 400).json({ error: e.message });
+    }
+  }
 
   await query(
     `UPDATE transactions SET category_id = $3, needs_review = $4

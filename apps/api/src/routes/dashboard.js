@@ -14,16 +14,44 @@ router.get('/summary', requireAuth, async (req, res) => {
   const spendByCategory = await query(
     `SELECT c.id, c.name, c.icon, COALESCE(SUM(t.amount), 0) AS total
      FROM categories c
-     LEFT JOIN transactions t ON t.category_id = c.id
+     INNER JOIN transactions t ON t.category_id = c.id
        AND t.user_id = c.user_id
        AND t.direction = 'debit'
        AND t.booked_at >= $2::date
        AND t.booked_at < ($2::date + interval '1 month')
      WHERE c.user_id = $1 AND c.kind = 'expense'
      GROUP BY c.id, c.name, c.icon
-     HAVING COALESCE(SUM(t.amount), 0) > 0
      ORDER BY total DESC`,
     [req.userId, monthStart],
+  );
+
+  const incomeByCategory = await query(
+    `SELECT c.id, c.name, c.icon, COALESCE(SUM(t.amount), 0) AS total
+     FROM categories c
+     INNER JOIN transactions t ON t.category_id = c.id
+       AND t.user_id = c.user_id
+       AND t.direction = 'credit'
+       AND t.booked_at >= $2::date
+       AND t.booked_at < ($2::date + interval '1 month')
+     WHERE c.user_id = $1 AND c.kind = 'income'
+     GROUP BY c.id, c.name, c.icon
+     ORDER BY total DESC`,
+    [req.userId, monthStart],
+  );
+
+  const monthTxnCount = await query(
+    `SELECT COUNT(*)::int AS count FROM transactions
+     WHERE user_id = $1
+       AND booked_at >= $2::date
+       AND booked_at < ($2::date + interval '1 month')`,
+    [req.userId, monthStart],
+  );
+
+  const activeMonths = await query(
+    `SELECT to_char(booked_at, 'YYYY-MM') AS month, COUNT(*)::int AS count
+     FROM transactions WHERE user_id = $1
+     GROUP BY 1 ORDER BY month DESC LIMIT 12`,
+    [req.userId],
   );
 
   const totals = await query(
@@ -93,7 +121,18 @@ router.get('/summary', requireAuth, async (req, res) => {
     expenses: Number(totals.rows[0].expenses),
     income: Number(totals.rows[0].income),
     netCashflow: Number(totals.rows[0].income) - Number(totals.rows[0].expenses),
+    transactionCount: monthTxnCount.rows[0].count,
+    activeMonths: activeMonths.rows.map((r) => ({
+      month: r.month,
+      count: r.count,
+    })),
     spendByCategory: spendByCategory.rows.map((r) => ({
+      categoryId: r.id,
+      name: r.name,
+      icon: r.icon,
+      total: Number(r.total),
+    })),
+    incomeByCategory: incomeByCategory.rows.map((r) => ({
       categoryId: r.id,
       name: r.name,
       icon: r.icon,

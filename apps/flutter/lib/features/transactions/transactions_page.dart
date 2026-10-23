@@ -192,11 +192,17 @@ class _TransactionsPageState extends State<TransactionsPage> {
               TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
               FilledButton(
                 onPressed: () async {
-                  await context.read<ApiClient>().patch('/transactions/${t['id']}/category', {
-                    'categoryId': catId,
-                    'createRule': createRule,
-                  });
-                  if (ctx.mounted) Navigator.pop(ctx, true);
+                  try {
+                    await context.read<ApiClient>().patch('/transactions/${t['id']}/category', {
+                      'categoryId': catId,
+                      'createRule': createRule,
+                    });
+                    if (ctx.mounted) Navigator.pop(ctx, true);
+                  } catch (e) {
+                    if (ctx.mounted) {
+                      ScaffoldMessenger.of(ctx).showSnackBar(SnackBar(content: Text(e.toString())));
+                    }
+                  }
                 },
                 child: const Text('Save category'),
               ),

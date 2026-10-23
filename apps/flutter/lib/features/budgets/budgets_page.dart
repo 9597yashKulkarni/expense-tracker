@@ -93,8 +93,37 @@ class _BudgetsPageState extends State<BudgetsPage> {
             children: [
               Text('Budgets', style: Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w700)),
               const Spacer(),
+              OutlinedButton.icon(
+                onPressed: () async {
+                  final parts = _month.split('-');
+                  final picked = await showDatePicker(
+                    context: context,
+                    initialDate: DateTime(int.parse(parts[0]), int.parse(parts[1])),
+                    firstDate: DateTime(2020),
+                    lastDate: DateTime(2030),
+                  );
+                  if (picked != null) {
+                    setState(() {
+                      _month = '${picked.year}-${picked.month.toString().padLeft(2, '0')}';
+                    });
+                    _load();
+                  }
+                },
+                icon: const Icon(Icons.calendar_month),
+                label: Text('Month: $_month'),
+              ),
+              const SizedBox(width: 8),
               FilledButton.icon(onPressed: _setBudget, icon: const Icon(Icons.add), label: const Text('Set budget')),
             ],
+          ),
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Text(
+              'Budgets track spending (debits) per category for the selected month — match the month of your bank import (e.g. 2026-06).',
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
+            ),
           ),
           const SizedBox(height: 16),
           if (_loading) const LinearProgressIndicator(),
