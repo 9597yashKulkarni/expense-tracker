@@ -164,6 +164,17 @@ flutter run --dart-define=API_BASE=http://10.0.2.2:4000
 
 Gotcha seen during development of this project: with `flutter run -d web-server`, the browser can keep serving an old `main.dart.js` even after a restart, so UI changes appear to have no effect. Start a fresh `flutter run` process and open the app in a private/incognito window (or hard-reload with the cache disabled) before concluding a change did not work. This behaviour was observed in practice; it is not something the repository code controls.
 
+For a reliably fresh UI, `apps/flutter/tool/serve_web.py` serves a release build with `Cache-Control: no-store` on `127.0.0.1` (default port 8088, or the first argument). Build with the flags from the script's docstring, then serve:
+
+```bash
+cd apps/flutter
+flutter build web --release --pwa-strategy=none --no-web-resources-cdn \
+  --dart-define=API_BASE=http://127.0.0.1:4000
+python3 tool/serve_web.py 8088
+```
+
+This is a release build, so there is no hot reload; rebuild after each change.
+
 ---
 
 ## 3. Database layer
@@ -1028,6 +1039,7 @@ Two stacked cards. "Income by category" renders `incomeByCategory` (green bars, 
 | `features/rules/rules_page.dart` | Category rules list, create, delete, re-run |
 | `features/net_worth/net_worth_page.dart` | Holdings and add-holding dialog |
 | `apps/flutter/test/widget_test.dart` | Placeholder test (outside `lib/`) |
+| `apps/flutter/tool/serve_web.py` | Serves `build/web` with caching disabled for dev (outside `lib/`) |
 
 ---
 
