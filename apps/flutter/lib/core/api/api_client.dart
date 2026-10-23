@@ -65,38 +65,42 @@ class ApiClient {
 
   Uri _uri(String path) => Uri.parse('${ApiConfig.baseUrl}$path');
 
-  Map<String, String> get _headers => {
+  Map<String, String> get _jsonHeaders => {
         'Content-Type': 'application/json',
         if (_token != null) 'Authorization': 'Bearer $_token',
       };
 
+  Map<String, String> get _authHeaders => {
+        if (_token != null) 'Authorization': 'Bearer $_token',
+      };
+
   Future<Map<String, dynamic>> post(String path, Map<String, dynamic> json) async {
-    final res = await _client.post(_uri(path), headers: _headers, body: jsonEncode(json));
+    final res = await _client.post(_uri(path), headers: _jsonHeaders, body: jsonEncode(json));
     return _decode(res);
   }
 
   Future<Map<String, dynamic>> get(String path) async {
-    final res = await _client.get(_uri(path), headers: _headers);
+    final res = await _client.get(_uri(path), headers: _authHeaders);
     return _decode(res);
   }
 
   Future<Map<String, dynamic>> put(String path, Map<String, dynamic> json) async {
-    final res = await _client.put(_uri(path), headers: _headers, body: jsonEncode(json));
+    final res = await _client.put(_uri(path), headers: _jsonHeaders, body: jsonEncode(json));
     return _decode(res);
   }
 
   Future<Map<String, dynamic>> patch(String path, Map<String, dynamic> json) async {
-    final res = await _client.patch(_uri(path), headers: _headers, body: jsonEncode(json));
+    final res = await _client.patch(_uri(path), headers: _jsonHeaders, body: jsonEncode(json));
     return _decode(res);
   }
 
   Future<Map<String, dynamic>> delete(String path) async {
-    final res = await _client.delete(_uri(path), headers: _headers);
+    final res = await _client.delete(_uri(path), headers: _authHeaders);
     return _decode(res);
   }
 
   Future<List<dynamic>> getList(String path) async {
-    final res = await _client.get(_uri(path), headers: _headers);
+    final res = await _client.get(_uri(path), headers: _authHeaders);
     dynamic body;
     try {
       body = res.body.isEmpty ? [] : jsonDecode(res.body);
@@ -111,5 +115,25 @@ class ApiClient {
       throw ApiException(formatApiError(body['error']));
     }
     throw ApiException('Request failed (${res.statusCode})');
+  }
+
+  /// Multipart upload for Excel/PDF statement import.
+  Future<Map<String, dynamic>> uploadStatementFile({
+    required String endpoint,
+    required String fileName,
+    required List<int> bytes,
+    required String accountId,
+    bool incremental = true,
+    bool dryRun = false,
+  }) async {
+    final req = http.MultipartRequest('POST', _uri(endpoint));
+    req.headers.addAll(_authHeaders);
+    req.fields['accountId'] = accountId;
+    req.fields['incremental'] = incremental.toString();
+    req.fields['dryRun'] = dryRun.toString();
+    req.files.add(http.MultipartFile.fromBytes('file', bytes, filename: fileName));
+    final streamed = await _client.send(req);
+    final res = await http.Response.fromStream(streamed);
+    return _decode(res);
   }
 }

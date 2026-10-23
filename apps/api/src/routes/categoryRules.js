@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { query } from '../db.js';
 import { requireAuth } from '../middleware/auth.js';
+import { resolveCategory } from '../services/categorize.js';
 
 const router = Router();
 
@@ -58,6 +59,45 @@ router.post('/', requireAuth, async (req, res) => {
     priority: row.priority,
     categoryId: row.category_id,
   });
+});
+
+router.post('/apply-all', requireAuth, async (req, res) => {
+  const onlyUncategorized = req.body.onlyUncategorized !== false;
+  const result = await query(
+    `SELECT id, category_id, payee, note, raw_text
+     FROM transactions
+     WHERE user_id = $1
+     ${onlyUncategorized ? 'AND (category_id IS NULL OR needs_review = true)' : ''}`,
+    [req.userId],
+  );
+  let updated = 0;
+  let unchanged = 0;
+  for (const t of result.rows) {
+    const categoryId = await resolveCategory(req.userId, {
+      payee: t.payee,
+      note: t.note,
+      rawText: t.raw_text,
+    });
+    if (!categoryId) {
+      unchanged += 1;
+      continue;
+    }
+    if (t.category_id === categoryId) {
+      unchanged += 1;
+      await query(
+        'UPDATE transactions SET needs_review = false WHERE id = $1 AND user_id = $2',
+        [t.id, req.userId],
+      );
+      continue;
+    }
+    await query(
+      `UPDATE transactions SET category_id = $3, needs_review = false
+       WHERE id = $1 AND user_id = $2`,
+      [t.id, req.userId, categoryId],
+    );
+    updated += 1;
+  }
+  res.json({ scanned: result.rows.length, updated, unchanged });
 });
 
 router.delete('/:id', requireAuth, async (req, res) => {

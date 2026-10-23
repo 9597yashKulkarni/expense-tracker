@@ -85,6 +85,26 @@ class _RulesPageState extends State<RulesPage> {
     _load();
   }
 
+  Future<void> _applyAll() async {
+    setState(() => _loading = true);
+    try {
+      final res = await context.read<ApiClient>().post('/category-rules/apply-all', {
+        'onlyUncategorized': true,
+      });
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Updated ${res['updated']} of ${res['scanned']} transactions')),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString())));
+      }
+    } finally {
+      _load();
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return AdaptiveContent(
@@ -96,6 +116,8 @@ class _RulesPageState extends State<RulesPage> {
               Expanded(
                 child: Text('Category rules', style: Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w700)),
               ),
+              OutlinedButton(onPressed: _loading ? null : _applyAll, child: const Text('Apply all')),
+              const SizedBox(width: 8),
               FilledButton.icon(onPressed: _addRule, icon: const Icon(Icons.add), label: const Text('Add rule')),
             ],
           ),

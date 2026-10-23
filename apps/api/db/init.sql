@@ -7,6 +7,8 @@ CREATE TABLE users (
   email TEXT NOT NULL UNIQUE,
   password_hash TEXT NOT NULL,
   display_name TEXT NOT NULL,
+  inbound_email_token TEXT UNIQUE,
+  email_default_account_id UUID,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
@@ -119,3 +121,20 @@ CREATE TABLE category_rules (
 );
 
 CREATE INDEX idx_category_rules_user ON category_rules(user_id, priority DESC);
+
+CREATE TABLE email_ingest_log (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  from_address TEXT,
+  subject TEXT,
+  body_preview TEXT,
+  parsed_count INT NOT NULL DEFAULT 0,
+  inserted_count INT NOT NULL DEFAULT 0,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE INDEX idx_email_ingest_user ON email_ingest_log(user_id, created_at DESC);
+
+ALTER TABLE users
+  ADD CONSTRAINT users_email_default_account_fkey
+  FOREIGN KEY (email_default_account_id) REFERENCES financial_accounts(id) ON DELETE SET NULL;

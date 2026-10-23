@@ -11,6 +11,7 @@ import dashboardRoutes from './routes/dashboard.js';
 import holdingRoutes from './routes/holdings.js';
 import categoryRuleRoutes from './routes/categoryRules.js';
 import importRoutes from './routes/imports.js';
+import webhookRoutes from './routes/webhooks.js';
 import { pool } from './db.js';
 
 const app = express();
@@ -38,6 +39,7 @@ app.use('/dashboard', dashboardRoutes);
 app.use('/holdings', holdingRoutes);
 app.use('/category-rules', categoryRuleRoutes);
 app.use('/imports', importRoutes);
+app.use('/webhooks', webhookRoutes);
 
 app.use((err, _req, res, _next) => {
   console.error(err);
