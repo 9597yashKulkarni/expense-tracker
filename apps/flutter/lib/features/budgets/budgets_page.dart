@@ -51,7 +51,7 @@ class _BudgetsPageState extends State<BudgetsPage> {
           mainAxisSize: MainAxisSize.min,
           children: [
             DropdownButtonFormField<String>(
-              value: catId,
+              initialValue: catId,
               decoration: const InputDecoration(labelText: 'Category'),
               items: [
                 for (final c in _categories)

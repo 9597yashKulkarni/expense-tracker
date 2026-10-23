@@ -40,11 +40,18 @@ class AuthState extends ChangeNotifier {
   }
 
   Future<void> login(String email, String password) async {
-    final res = await _api.post('/auth/login', {'email': email, 'password': password});
+    final res = await _api.post('/auth/login', {
+      'email': email,
+      'password': password,
+    });
     await _persistSession(res);
   }
 
-  Future<void> register(String email, String password, String displayName) async {
+  Future<void> register(
+    String email,
+    String password,
+    String displayName,
+  ) async {
     final res = await _api.post('/auth/register', {
       'email': email,
       'password': password,

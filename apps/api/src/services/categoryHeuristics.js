@@ -30,10 +30,10 @@ export async function resolveCategoryByHeuristic(userId, fields, direction = 'de
   for (const rule of HEURISTICS) {
     if (rule.direction && rule.direction !== direction) continue;
     if (!rule.keywords.some((k) => hay.includes(k))) continue;
-    const result = await query('SELECT id FROM categories WHERE user_id = $1 AND slug = $2', [
-      userId,
-      rule.slug,
-    ]);
+    const result = await query(
+      'SELECT id FROM categories WHERE user_id = $1 AND slug = $2 AND kind = $3',
+      [userId, rule.slug, direction === 'credit' ? 'income' : 'expense'],
+    );
     if (result.rows[0]?.id) return result.rows[0].id;
   }
   return null;

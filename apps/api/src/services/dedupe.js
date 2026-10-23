@@ -1,8 +1,9 @@
 import { createHash } from 'crypto';
 
-export function makeTransactionDedupeKey(userId, { accountId, bookedAt, amount, direction, payee, externalRef }) {
+export function makeTransactionDedupeKey(userId, { accountId, bookedAt, amount, direction, payee, externalRef, occurrence = 0 }) {
   const ref = externalRef || payee || '';
-  const raw = `${userId}|${accountId}|${bookedAt}|${amount}|${direction}|${ref}`;
+  const suffix = occurrence > 0 ? `|#${occurrence}` : '';
+  const raw = `${userId}|${accountId}|${bookedAt}|${amount}|${direction}|${ref}${suffix}`;
   return createHash('sha256').update(raw).digest('hex').slice(0, 32);
 }
 
@@ -14,5 +15,6 @@ export function fingerprintFromRow(userId, accountId, row) {
     direction: row.direction,
     payee: row.payee,
     externalRef: row.externalRef,
+    occurrence: row.occurrence,
   });
 }

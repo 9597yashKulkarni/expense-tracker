@@ -20,13 +20,13 @@ class PageHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     final wide = layoutTierOf(context) != LayoutTier.compact;
     final titleStyle = Theme.of(context).textTheme.headlineSmall?.copyWith(
-          fontWeight: FontWeight.w700,
-          letterSpacing: -0.3,
-        );
+      fontWeight: FontWeight.w700,
+      letterSpacing: -0.3,
+    );
     final subtitleStyle = Theme.of(context).textTheme.bodyMedium?.copyWith(
-          color: Theme.of(context).colorScheme.onSurfaceVariant,
-          height: 1.45,
-        );
+      color: Theme.of(context).colorScheme.onSurfaceVariant,
+      height: 1.45,
+    );
 
     if (wide && actions.isNotEmpty) {
       return Padding(

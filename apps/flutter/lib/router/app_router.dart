@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 
 import '../core/auth/auth_state.dart';
 import '../core/layout/adaptive_shell.dart';
+import '../core/models/period.dart';
 import '../features/accounts/accounts_page.dart';
 import '../features/auth/login_page.dart';
 import '../features/auth/register_page.dart';
@@ -26,8 +27,8 @@ GoRouter createRouter(AuthState auth) {
       return null;
     },
     routes: [
-      GoRoute(path: '/login', builder: (_, __) => const LoginPage()),
-      GoRoute(path: '/register', builder: (_, __) => const RegisterPage()),
+      GoRoute(path: '/login', builder: (_, _) => const LoginPage()),
+      GoRoute(path: '/register', builder: (_, _) => const RegisterPage()),
       ShellRoute(
         builder: (context, state, child) {
           final auth = context.read<AuthState>();
@@ -41,25 +42,25 @@ GoRouter createRouter(AuthState auth) {
           );
         },
         routes: [
-          GoRoute(path: '/', builder: (_, __) => const DashboardPage()),
+          GoRoute(path: '/', builder: (_, _) => const DashboardPage()),
           GoRoute(
             path: '/transactions',
             builder: (context, state) {
               final q = state.uri.queryParameters;
               return TransactionsPage(
                 key: ValueKey(state.uri.toString()),
-                initialMonth: q['month'],
+                initialPeriod: Period.fromQuery(q),
                 initialCategoryId: q['categoryId'],
                 initialCategoryName: q['categoryName'],
                 initialReviewOnly: q['needsReview'] == 'true',
               );
             },
           ),
-          GoRoute(path: '/accounts', builder: (_, __) => const AccountsPage()),
-          GoRoute(path: '/budgets', builder: (_, __) => const BudgetsPage()),
-          GoRoute(path: '/net-worth', builder: (_, __) => const NetWorthPage()),
-          GoRoute(path: '/import', builder: (_, __) => const ImportPage()),
-          GoRoute(path: '/rules', builder: (_, __) => const RulesPage()),
+          GoRoute(path: '/accounts', builder: (_, _) => const AccountsPage()),
+          GoRoute(path: '/budgets', builder: (_, _) => const BudgetsPage()),
+          GoRoute(path: '/net-worth', builder: (_, _) => const NetWorthPage()),
+          GoRoute(path: '/import', builder: (_, _) => const ImportPage()),
+          GoRoute(path: '/rules', builder: (_, _) => const RulesPage()),
         ],
       ),
     ],

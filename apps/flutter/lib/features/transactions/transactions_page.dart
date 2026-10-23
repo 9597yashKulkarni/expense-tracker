@@ -4,26 +4,27 @@ import 'package:provider/provider.dart';
 
 import '../../core/api/api_client.dart';
 import '../../core/layout/breakpoints.dart';
+import '../../core/models/period.dart';
 import '../../core/theme/spacing.dart';
 import '../../core/utils/display_text.dart';
 import '../../core/utils/format_inr.dart';
 import '../../core/widgets/empty_state.dart';
-import '../../core/widgets/month_chips.dart';
 import '../../core/widgets/page_header.dart';
 import '../../core/widgets/page_section.dart';
+import '../../core/widgets/period_bar.dart';
 import '../../core/widgets/transaction_row_card.dart';
 import 'transaction_labels.dart';
 
 class TransactionsPage extends StatefulWidget {
   const TransactionsPage({
     super.key,
-    this.initialMonth,
+    this.initialPeriod,
     this.initialCategoryId,
     this.initialCategoryName,
     this.initialReviewOnly = false,
   });
 
-  final String? initialMonth;
+  final Period? initialPeriod;
   final String? initialCategoryId;
   final String? initialCategoryName;
   final bool initialReviewOnly;
@@ -33,22 +34,26 @@ class TransactionsPage extends StatefulWidget {
 }
 
 class _TransactionsPageState extends State<TransactionsPage> {
-  late String _month;
+  static const _pageSize = 100;
+  late Period _period;
   late bool _reviewOnly;
   String? _categoryId;
   String? _categoryName;
   List<dynamic> _items = [];
+  int _total = 0;
+  bool _loadingMore = false;
   List<dynamic> _accounts = [];
   List<dynamic> _categories = [];
   bool _loading = true;
   int _reviewCount = 0;
   bool _autoBusy = false;
-  List<dynamic> _activeMonths = [];
+  List<dynamic> _availableMonths = [];
+  List<dynamic> _availableYears = [];
 
   @override
   void initState() {
     super.initState();
-    _month = widget.initialMonth ?? currentMonthKey();
+    _period = widget.initialPeriod ?? Period.currentMonth();
     _reviewOnly = widget.initialReviewOnly;
     _categoryId = widget.initialCategoryId;
     _categoryName = widget.initialCategoryName;
@@ -58,31 +63,53 @@ class _TransactionsPageState extends State<TransactionsPage> {
   Future<void> _load() async {
     setState(() => _loading = true);
     final api = context.read<ApiClient>();
-    final txnPath = _buildTxnQueryPath();
+    final txnPath = _buildTxnQueryPath(offset: 0);
     final results = await Future.wait([
-      api.getList(txnPath),
+      api.getListWithTotal(txnPath),
       api.getList('/accounts'),
       api.getList('/categories'),
       api.get('/transactions/review-count'),
-      api.get('/dashboard/summary?month=$_month'),
+      api.get('/dashboard/summary?${_period.toQuery()}'),
     ]);
     final dash = results[4] as Map<String, dynamic>;
     setState(() {
-      _items = results[0] as List<dynamic>;
+      final page = results[0] as ({List<dynamic> items, int total});
+      _items = page.items;
+      _total = page.total;
       _accounts = results[1] as List<dynamic>;
       _categories = results[2] as List<dynamic>;
       _reviewCount = (results[3] as Map<String, dynamic>)['count'] as int? ?? 0;
-      _activeMonths = (dash['activeMonths'] as List?) ?? [];
+      _availableMonths = (dash['availableMonths'] as List?) ?? [];
+      _availableYears = (dash['availableYears'] as List?) ?? [];
       _loading = false;
     });
   }
 
-  String _buildTxnQueryPath() {
-    if (_reviewOnly) return '/transactions?needsReview=true';
-    final q = <String, String>{'month': _month};
-    if (_categoryId != null) q['categoryId'] = _categoryId!;
+  String _buildTxnQueryPath({required int offset}) {
+    final q = <String, String>{'limit': '$_pageSize', 'offset': '$offset'};
+    if (_reviewOnly) {
+      q['needsReview'] = 'true';
+    } else {
+      q.addAll(_period.toParams());
+      if (_categoryId != null) q['categoryId'] = _categoryId!;
+    }
     final query = q.entries.map((e) => '${e.key}=${Uri.encodeComponent(e.value)}').join('&');
     return '/transactions?$query';
+  }
+
+  Future<void> _loadMore() async {
+    setState(() => _loadingMore = true);
+    try {
+      final page = await context.read<ApiClient>().getListWithTotal(_buildTxnQueryPath(offset: _items.length));
+      setState(() {
+        _items = [..._items, ...page.items];
+        _total = page.total;
+      });
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString())));
+    } finally {
+      if (mounted) setState(() => _loadingMore = false);
+    }
   }
 
   void _clearCategoryFilter() {
@@ -146,7 +173,7 @@ class _TransactionsPageState extends State<TransactionsPage> {
         ],
       ),
     );
-    if (ok == true) {
+    if (ok == true && mounted) {
       await context.read<ApiClient>().delete('/transactions/$id');
       _load();
     }
@@ -189,7 +216,7 @@ class _TransactionsPageState extends State<TransactionsPage> {
                   ),
                   const SizedBox(height: 16),
                   DropdownButtonFormField<String?>(
-                    value: catId,
+                    initialValue: catId,
                     decoration: InputDecoration(
                       labelText: 'Budget category',
                       helperText: debit ? 'Used for expense budgets' : 'Use Salary / Other income for credits',
@@ -283,11 +310,12 @@ class _TransactionsPageState extends State<TransactionsPage> {
               ),
             ),
           if (!_reviewOnly) ...[
-            MonthChipBar(
-              selectedMonth: _month,
-              activeMonths: _activeMonths,
-              onSelected: (m) {
-                setState(() => _month = m);
+            PeriodBar(
+              period: _period,
+              availableMonths: _availableMonths,
+              availableYears: _availableYears,
+              onChanged: (p) {
+                setState(() => _period = p);
                 _load();
               },
             ),
@@ -297,7 +325,7 @@ class _TransactionsPageState extends State<TransactionsPage> {
             Padding(
               padding: const EdgeInsets.only(bottom: kSpaceBlock),
               child: FilterChip(
-                label: const Text('Showing uncategorised only — tap to return to month view'),
+                label: const Text('Showing uncategorised only (all dates) — tap to return to the time range'),
                 selected: true,
                 onSelected: (_) {
                   setState(() => _reviewOnly = false);
@@ -309,10 +337,10 @@ class _TransactionsPageState extends State<TransactionsPage> {
           if (!_loading && _items.isEmpty)
             EmptyState(
               icon: Icons.receipt_long,
-              title: _reviewOnly ? 'All categorised' : 'No transactions this month',
+              title: _reviewOnly ? 'All categorised' : 'No transactions in ${_period.label}',
               message: _reviewOnly
                   ? 'Nothing left to review.'
-                  : 'Import a bank PDF or pick another month above.',
+                  : 'Import a bank PDF or pick another time range above.',
               action: _reviewOnly
                   ? null
                   : OutlinedButton.icon(
@@ -326,18 +354,30 @@ class _TransactionsPageState extends State<TransactionsPage> {
               title: _reviewOnly
                   ? 'Uncategorised transactions'
                   : _categoryName != null
-                      ? '${_categoryName!} · ${MonthChipBar.formatMonthLabel(_month)}'
-                      : 'All transactions in ${MonthChipBar.formatMonthLabel(_month)}',
+                      ? '${_categoryName!} · ${_period.label}'
+                      : 'All transactions · ${_period.label}',
               subtitle: _reviewOnly
-                  ? 'Tap a row to assign a budget category.'
-                  : 'Tap a row to change category or create a matching rule.',
+                  ? 'Showing ${_items.length} of $_total. Tap a row to assign a budget category.'
+                  : 'Showing ${_items.length} of $_total. Tap a row to change category or create a matching rule.',
               bottomGap: kSpaceTight,
             ),
             Expanded(
               child: ListView.builder(
                 padding: const EdgeInsets.only(bottom: 24),
-                itemCount: _items.length,
+                itemCount: _items.length + (_items.length < _total ? 1 : 0),
                 itemBuilder: (context, i) {
+                  if (i == _items.length) {
+                    return Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 12),
+                      child: Center(
+                        child: OutlinedButton.icon(
+                          onPressed: _loadingMore ? null : _loadMore,
+                          icon: const Icon(Icons.expand_more, size: 18),
+                          label: Text(_loadingMore ? 'Loading…' : 'Load more (${_total - _items.length} left)'),
+                        ),
+                      ),
+                    );
+                  }
                   final t = _items[i] as Map<String, dynamic>;
                   return TransactionRowCard(
                     transaction: t,
@@ -379,19 +419,44 @@ class _AddTransactionDialogState extends State<_AddTransactionDialog> {
     super.dispose();
   }
 
+  String? _error;
+
+  Future<void> _pickDate() async {
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: _date,
+      firstDate: DateTime(2000),
+      lastDate: DateTime.now().add(const Duration(days: 1)),
+      helpText: 'When did this happen?',
+    );
+    if (picked != null) setState(() => _date = picked);
+  }
+
+  String get _dateLabel {
+    final d = _date;
+    return '${d.day.toString().padLeft(2, '0')} ${formatMonthKey('${d.year}-${d.month.toString().padLeft(2, '0')}')}';
+  }
+
   Future<void> _save() async {
     final amt = double.tryParse(_amount.text.replaceAll(',', ''));
-    if (amt == null || amt <= 0) return;
+    if (amt == null || amt <= 0) {
+      setState(() => _error = 'Enter an amount greater than zero.');
+      return;
+    }
     final api = context.read<ApiClient>();
-    await api.post('/transactions', {
-      'accountId': _accountId,
-      'categoryId': _categoryId,
-      'bookedAt': '${_date.year}-${_date.month.toString().padLeft(2, '0')}-${_date.day.toString().padLeft(2, '0')}',
-      'amount': amt,
-      'direction': _direction,
-      'payee': _payee.text.trim().isEmpty ? null : _payee.text.trim(),
-    });
-    if (mounted) Navigator.pop(context, true);
+    try {
+      await api.post('/transactions', {
+        'accountId': _accountId,
+        'categoryId': _categoryId,
+        'bookedAt': '${_date.year}-${_date.month.toString().padLeft(2, '0')}-${_date.day.toString().padLeft(2, '0')}',
+        'amount': amt,
+        'direction': _direction,
+        'payee': _payee.text.trim().isEmpty ? null : _payee.text.trim(),
+      });
+      if (mounted) Navigator.pop(context, true);
+    } catch (e) {
+      setState(() => _error = e.toString());
+    }
   }
 
   @override
@@ -401,7 +466,7 @@ class _AddTransactionDialogState extends State<_AddTransactionDialog> {
       mainAxisSize: MainAxisSize.min,
       children: [
         DropdownButtonFormField<String>(
-          value: _accountId,
+          initialValue: _accountId,
           decoration: const InputDecoration(labelText: 'Account'),
           items: [
             for (final a in widget.accounts)
@@ -422,30 +487,45 @@ class _AddTransactionDialogState extends State<_AddTransactionDialog> {
             const SizedBox(width: 12),
             Expanded(
               child: DropdownButtonFormField<String>(
-                value: _direction,
+                initialValue: _direction,
                 decoration: const InputDecoration(labelText: 'Type'),
                 items: const [
                   DropdownMenuItem(value: 'debit', child: Text('Expense')),
                   DropdownMenuItem(value: 'credit', child: Text('Income')),
                 ],
-                onChanged: (v) => setState(() => _direction = v!),
+                onChanged: (v) => setState(() {
+                  _direction = v!;
+                  _categoryId = null;
+                }),
               ),
             ),
           ],
         ),
         const SizedBox(height: 12),
+        OutlinedButton.icon(
+          onPressed: _pickDate,
+          icon: const Icon(Icons.event, size: 18),
+          label: Text('Date: $_dateLabel (tap to change)'),
+        ),
+        const SizedBox(height: 12),
         TextField(controller: _payee, decoration: const InputDecoration(labelText: 'Payee / note')),
         const SizedBox(height: 12),
         DropdownButtonFormField<String?>(
-          value: _categoryId,
+          key: ValueKey(_direction),
+          initialValue: _categoryId,
           decoration: const InputDecoration(labelText: 'Category'),
           items: [
             const DropdownMenuItem(value: null, child: Text('Uncategorized')),
-            for (final c in widget.categories)
+            for (final c in widget.categories.where((c) => c['kind'] == (_direction == 'debit' ? 'expense' : 'income')))
               DropdownMenuItem(value: c['id'] as String, child: Text('${c['icon'] ?? ''} ${c['name']}')),
           ],
           onChanged: (v) => setState(() => _categoryId = v),
         ),
+        if (_error != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 12),
+            child: Text(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
+          ),
       ],
     );
 
@@ -453,7 +533,7 @@ class _AddTransactionDialogState extends State<_AddTransactionDialog> {
       title: const Text('Add transaction'),
       content: SizedBox(
         width: wide ? 480 : double.maxFinite,
-        child: fields,
+        child: SingleChildScrollView(child: fields),
       ),
       actions: [
         TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),

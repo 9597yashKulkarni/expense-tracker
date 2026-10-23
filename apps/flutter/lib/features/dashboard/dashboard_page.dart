@@ -4,11 +4,12 @@ import 'package:provider/provider.dart';
 
 import '../../core/api/api_client.dart';
 import '../../core/layout/breakpoints.dart';
+import '../../core/models/period.dart';
 import '../../core/theme/spacing.dart';
 import '../../core/utils/format_inr.dart';
 import '../../core/widgets/category_breakdown_list.dart';
-import '../../core/widgets/month_chips.dart';
 import '../../core/widgets/page_header.dart';
+import '../../core/widgets/period_bar.dart';
 import 'dashboard_sidebar.dart';
 
 class DashboardPage extends StatefulWidget {
@@ -19,7 +20,7 @@ class DashboardPage extends StatefulWidget {
 }
 
 class _DashboardPageState extends State<DashboardPage> {
-  String _month = currentMonthKey();
+  Period _period = Period.currentMonth();
   Map<String, dynamic>? _data;
   String? _error;
   bool _loading = true;
@@ -37,7 +38,7 @@ class _DashboardPageState extends State<DashboardPage> {
     });
     try {
       final api = context.read<ApiClient>();
-      final data = await api.get('/dashboard/summary?month=$_month');
+      final data = await api.get('/dashboard/summary?${_period.toQuery()}');
       setState(() => _data = data);
     } catch (e) {
       setState(() => _error = e.toString());
@@ -47,12 +48,11 @@ class _DashboardPageState extends State<DashboardPage> {
   }
 
   void _openCategoryTransactions(String categoryId, String name) {
-    final month = _data?['month'] as String? ?? _month;
     context.push(
       Uri(
         path: '/transactions',
         queryParameters: {
-          'month': month,
+          ..._period.toParams(),
           'categoryId': categoryId,
           'categoryName': name,
         },
@@ -63,7 +63,8 @@ class _DashboardPageState extends State<DashboardPage> {
   @override
   Widget build(BuildContext context) {
     final tier = layoutTierOf(context);
-    final activeMonths = (_data?['activeMonths'] as List?) ?? [];
+    final availableMonths = (_data?['availableMonths'] as List?) ?? [];
+    final availableYears = (_data?['availableYears'] as List?) ?? [];
 
     return AdaptiveContent(
       child: Column(
@@ -71,7 +72,7 @@ class _DashboardPageState extends State<DashboardPage> {
         children: [
           PageHeader(
             title: 'Overview',
-            subtitle: 'Cashflow and categories for the month you select. Tap a category to see its transactions.',
+            subtitle: 'Cashflow and categories for a month, a year, or all time. Tap a category to see its transactions.',
             actions: [
               OutlinedButton.icon(
                 onPressed: _loading ? null : _load,
@@ -80,11 +81,12 @@ class _DashboardPageState extends State<DashboardPage> {
               ),
             ],
           ),
-          MonthChipBar(
-            selectedMonth: _month,
-            activeMonths: activeMonths,
-            onSelected: (m) {
-              setState(() => _month = m);
+          PeriodBar(
+            period: _period,
+            availableMonths: availableMonths,
+            availableYears: availableYears,
+            onChanged: (p) {
+              setState(() => _period = p);
               _load();
             },
           ),
@@ -95,11 +97,11 @@ class _DashboardPageState extends State<DashboardPage> {
               padding: const EdgeInsets.only(bottom: 12),
               child: Text(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
             ),
-          if (_data != null && !_loading)
+          if (_data != null && !_loading && _period.kind == PeriodKind.month)
             _MonthActivityHint(
               data: _data!,
               onPickMonth: (m) {
-                setState(() => _month = m);
+                setState(() => _period = Period.month(m));
                 _load();
               },
             ),
@@ -110,6 +112,7 @@ class _DashboardPageState extends State<DashboardPage> {
                     child: _DashboardBody(
                       data: _data!,
                       tier: tier,
+                      period: _period,
                       onCategoryTap: _openCategoryTransactions,
                     ),
                   ),
@@ -135,7 +138,7 @@ class _MonthActivityHint extends StatelessWidget {
     final first = active.first as Map<String, dynamic>;
     final suggested = first['month'] as String;
     final suggestedCount = first['count'];
-    final suggestedLabel = MonthChipBar.formatMonthLabel(suggested);
+    final suggestedLabel = formatMonthKey(suggested);
 
     return Card(
       margin: const EdgeInsets.only(bottom: 16),
@@ -155,7 +158,7 @@ class _MonthActivityHint extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        'No transactions in ${MonthChipBar.formatMonthLabel(month)}',
+                        'No transactions in ${formatMonthKey(month)}',
                         style: Theme.of(context).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w600),
                       ),
                       const SizedBox(height: 6),
@@ -184,11 +187,13 @@ class _DashboardBody extends StatelessWidget {
   const _DashboardBody({
     required this.data,
     required this.tier,
+    required this.period,
     required this.onCategoryTap,
   });
 
   final Map<String, dynamic> data;
   final LayoutTier tier;
+  final Period period;
   final void Function(String categoryId, String name) onCategoryTap;
 
   @override
@@ -209,7 +214,15 @@ class _DashboardBody extends StatelessWidget {
       _StatCard(label: 'Net worth', value: formatInr(nw), icon: Icons.diamond_outlined, color: _DashboardBody.seedTeal),
     ];
 
+    final trend = (data['monthlyTrend'] as List?) ?? [];
+    final trendPanel = trend.isEmpty
+        ? const SizedBox.shrink()
+        : Padding(
+            padding: const EdgeInsets.only(bottom: kSpaceSection),
+            child: _TrendPanel(period: period, months: trend),
+          );
     final spendingPanel = _SpendingPanel(
+      period: period,
       categories: categories,
       onCategoryTap: onCategoryTap,
     );
@@ -225,6 +238,7 @@ class _DashboardBody extends StatelessWidget {
         children: [
           ...statCards.map((c) => Padding(padding: const EdgeInsets.only(bottom: kSpaceTight), child: c)),
           const SizedBox(height: kSpaceBlock),
+          trendPanel,
           spendingPanel,
           const SizedBox(height: kSpaceSection),
           sidebar,
@@ -246,6 +260,7 @@ class _DashboardBody extends StatelessWidget {
             children: statCards,
           ),
           const SizedBox(height: kSpaceSection),
+          trendPanel,
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -271,6 +286,7 @@ class _DashboardBody extends StatelessWidget {
           children: statCards,
         ),
         const SizedBox(height: kSpaceSection),
+        trendPanel,
         Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -287,9 +303,139 @@ class _DashboardBody extends StatelessWidget {
   static const seedTeal = Color(0xFF0D9488);
 }
 
-class _SpendingPanel extends StatelessWidget {
-  const _SpendingPanel({required this.categories, required this.onCategoryTap});
+class _TrendPanel extends StatelessWidget {
+  const _TrendPanel({required this.period, required this.months});
 
+  final Period period;
+  final List<dynamic> months;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final textTheme = Theme.of(context).textTheme;
+    var maxValue = 1.0;
+    for (final m in months) {
+      final map = m as Map<String, dynamic>;
+      maxValue = [maxValue, (map['expenses'] as num).toDouble(), (map['income'] as num).toDouble()].reduce(
+        (a, b) => a > b ? a : b,
+      );
+    }
+    const spentColor = Color(0xFFEA580C);
+    const receivedColor = Color(0xFF16A34A);
+
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(20, 20, 20, 16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Icon(Icons.stacked_bar_chart, color: scheme.primary, size: 22),
+                const SizedBox(width: 10),
+                Text(
+                  'Month by month · ${period.label}',
+                  style: textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600),
+                ),
+              ],
+            ),
+            const SizedBox(height: 6),
+            Text(
+              'Money received (green) and spent (orange) in each month of this range.',
+              style: textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+            ),
+            const SizedBox(height: kSpaceTight),
+            for (final m in months) ...[
+              _TrendRow(
+                month: (m as Map<String, dynamic>)['month'] as String,
+                income: (m['income'] as num).toDouble(),
+                expenses: (m['expenses'] as num).toDouble(),
+                maxValue: maxValue,
+                incomeColor: receivedColor,
+                spentColor: spentColor,
+              ),
+              const SizedBox(height: 10),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _TrendRow extends StatelessWidget {
+  const _TrendRow({
+    required this.month,
+    required this.income,
+    required this.expenses,
+    required this.maxValue,
+    required this.incomeColor,
+    required this.spentColor,
+  });
+
+  final String month;
+  final double income;
+  final double expenses;
+  final double maxValue;
+  final Color incomeColor;
+  final Color spentColor;
+
+  Widget _bar(BuildContext context, double value, Color color) {
+    return Row(
+      children: [
+        Expanded(
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(4),
+            child: LinearProgressIndicator(
+              value: maxValue == 0 ? 0 : value / maxValue,
+              minHeight: 8,
+              color: color,
+              backgroundColor: color.withValues(alpha: 0.1),
+            ),
+          ),
+        ),
+        SizedBox(
+          width: 96,
+          child: Text(
+            formatInr(value),
+            textAlign: TextAlign.right,
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
+        ),
+      ],
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.center,
+      children: [
+        SizedBox(
+          width: 72,
+          child: Text(
+            formatMonthKey(month),
+            style: Theme.of(context).textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w600),
+          ),
+        ),
+        Expanded(
+          child: Column(
+            children: [
+              _bar(context, income, incomeColor),
+              const SizedBox(height: 4),
+              _bar(context, expenses, spentColor),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _SpendingPanel extends StatelessWidget {
+  const _SpendingPanel({required this.period, required this.categories, required this.onCategoryTap});
+
+  final Period period;
   final List<dynamic> categories;
   final void Function(String categoryId, String name) onCategoryTap;
 
@@ -323,7 +469,7 @@ class _SpendingPanel extends StatelessWidget {
             CategoryBreakdownList(
               categories: categories,
               barColor: const Color(0xFFEA580C),
-              emptyMessage: 'No categorised spending this month. Try another month or import a statement.',
+              emptyMessage: 'No categorised spending in ${period.label}. Try another range or import a statement.',
               onCategoryTap: onCategoryTap,
             ),
           ],

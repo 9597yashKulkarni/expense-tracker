@@ -11,7 +11,8 @@ Future<String?> showMonthPickerDialog(
 }) async {
   final parts = initialMonthKey.split('-');
   var year = int.tryParse(parts.first) ?? DateTime.now().year;
-  var month = int.tryParse(parts.length > 1 ? parts[1] : '') ?? DateTime.now().month;
+  var month =
+      int.tryParse(parts.length > 1 ? parts[1] : '') ?? DateTime.now().month;
 
   return showDialog<String>(
     context: context,
@@ -29,12 +30,12 @@ Future<String?> showMonthPickerDialog(
                   Text(
                     'Overview, budgets, and transaction lists use a whole calendar month — not a single day.',
                     style: Theme.of(ctx).textTheme.bodySmall?.copyWith(
-                          color: Theme.of(ctx).colorScheme.onSurfaceVariant,
-                        ),
+                      color: Theme.of(ctx).colorScheme.onSurfaceVariant,
+                    ),
                   ),
                   const SizedBox(height: 16),
                   DropdownButtonFormField<int>(
-                    value: year.clamp(firstYear, lastYear),
+                    initialValue: year.clamp(firstYear, lastYear),
                     decoration: const InputDecoration(labelText: 'Year'),
                     items: [
                       for (var y = lastYear; y >= firstYear; y--)
@@ -68,7 +69,9 @@ Future<String?> showMonthPickerDialog(
                             _shortMonth(m),
                             style: TextStyle(
                               fontSize: 13,
-                              fontWeight: m == month ? FontWeight.w700 : FontWeight.w500,
+                              fontWeight: m == month
+                                  ? FontWeight.w700
+                                  : FontWeight.w500,
                             ),
                           ),
                         ),
@@ -78,12 +81,20 @@ Future<String?> showMonthPickerDialog(
               ),
             ),
             actions: [
-              TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+              TextButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: const Text('Cancel'),
+              ),
               FilledButton(
                 onPressed: () {
-                  Navigator.pop(ctx, '$year-${month.toString().padLeft(2, '0')}');
+                  Navigator.pop(
+                    ctx,
+                    '$year-${month.toString().padLeft(2, '0')}',
+                  );
                 },
-                child: Text('Use ${MonthChipBar.formatMonthLabel('$year-${month.toString().padLeft(2, '0')}')}'),
+                child: Text(
+                  'Use ${MonthChipBar.formatMonthLabel('$year-${month.toString().padLeft(2, '0')}')}',
+                ),
               ),
             ],
           );
@@ -94,6 +105,19 @@ Future<String?> showMonthPickerDialog(
 }
 
 String _shortMonth(int m) {
-  const names = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const names = [
+    'Jan',
+    'Feb',
+    'Mar',
+    'Apr',
+    'May',
+    'Jun',
+    'Jul',
+    'Aug',
+    'Sep',
+    'Oct',
+    'Nov',
+    'Dec',
+  ];
   return names[m - 1];
 }

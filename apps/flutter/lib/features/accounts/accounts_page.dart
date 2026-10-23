@@ -144,7 +144,7 @@ class _AddAccountDialogState extends State<_AddAccountDialog> {
           TextField(controller: _name, decoration: const InputDecoration(labelText: 'Name')),
           const SizedBox(height: 12),
           DropdownButtonFormField<String>(
-            value: _kind,
+            initialValue: _kind,
             decoration: const InputDecoration(labelText: 'Type'),
             items: const [
               DropdownMenuItem(value: 'savings', child: Text('Savings')),
@@ -161,7 +161,7 @@ class _AddAccountDialogState extends State<_AddAccountDialog> {
           ),
           const SizedBox(height: 12),
           DropdownButtonFormField<String>(
-            value: _purpose,
+            initialValue: _purpose,
             decoration: const InputDecoration(labelText: 'Purpose'),
             items: const [
               DropdownMenuItem(value: 'expense', child: Text('Day-to-day / expense')),

@@ -142,6 +142,7 @@ async function handleFileImport(req, res, parseFn, sourceLabel) {
     return res.status(400).json({ error: 'accountId required' });
   }
   const incremental = req.body.incremental !== 'false';
+  const replace = req.body.replace === 'true';
   const dryRun = req.body.dryRun === 'true';
 
   let rows;
@@ -172,6 +173,7 @@ async function handleFileImport(req, res, parseFn, sourceLabel) {
       accountId,
       rows,
       incremental,
+      replace,
       source: 'statement',
     });
     res.json({ ...result, ...meta, fileName: req.file.originalname });

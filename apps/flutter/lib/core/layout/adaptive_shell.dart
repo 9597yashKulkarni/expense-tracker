@@ -49,6 +49,12 @@ const shellDestinations = [
     path: '/budgets',
   ),
   ShellDestination(
+    label: 'Rules',
+    icon: Icons.rule_outlined,
+    selectedIcon: Icons.rule,
+    path: '/rules',
+  ),
+  ShellDestination(
     label: 'Net worth',
     icon: Icons.diamond_outlined,
     selectedIcon: Icons.diamond,
@@ -69,7 +75,12 @@ int _selectedIndex(String location) {
 }
 
 class AdaptiveShell extends StatelessWidget {
-  const AdaptiveShell({super.key, required this.child, this.displayName, this.onSignOut});
+  const AdaptiveShell({
+    super.key,
+    required this.child,
+    this.displayName,
+    this.onSignOut,
+  });
 
   final Widget child;
   final String? displayName;
@@ -101,7 +112,11 @@ class AdaptiveShell extends StatelessWidget {
           onDestinationSelected: (i) => context.go(shellDestinations[i].path),
           destinations: [
             for (final d in shellDestinations)
-              NavigationDestination(icon: Icon(d.icon), selectedIcon: Icon(d.selectedIcon), label: d.label),
+              NavigationDestination(
+                icon: Icon(d.icon),
+                selectedIcon: Icon(d.selectedIcon),
+                label: d.label,
+              ),
           ],
         ),
       );
@@ -147,26 +162,42 @@ class _SideNav extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final textTheme = Theme.of(context).textTheme;
-    final initial = (displayName?.trim().isNotEmpty ?? false) ? displayName!.trim()[0].toUpperCase() : '?';
+    final initial = (displayName?.trim().isNotEmpty ?? false)
+        ? displayName!.trim()[0].toUpperCase()
+        : '?';
 
     return Container(
       width: extended ? 248 : 76,
       decoration: BoxDecoration(
         color: Colors.white,
-        border: Border(right: BorderSide(color: Colors.black.withValues(alpha: 0.06))),
+        border: Border(
+          right: BorderSide(color: Colors.black.withValues(alpha: 0.06)),
+        ),
       ),
-      padding: EdgeInsets.symmetric(horizontal: extended ? 16 : 12, vertical: 20),
+      padding: EdgeInsets.symmetric(
+        horizontal: extended ? 16 : 12,
+        vertical: 20,
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Row(
-            mainAxisAlignment: extended ? MainAxisAlignment.start : MainAxisAlignment.center,
+            mainAxisAlignment: extended
+                ? MainAxisAlignment.start
+                : MainAxisAlignment.center,
             children: [
               Container(
                 width: 40,
                 height: 40,
-                decoration: BoxDecoration(color: scheme.primary, borderRadius: BorderRadius.circular(12)),
-                child: const Icon(Icons.account_balance_wallet_rounded, color: Colors.white, size: 22),
+                decoration: BoxDecoration(
+                  color: scheme.primary,
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: const Icon(
+                  Icons.account_balance_wallet_rounded,
+                  color: Colors.white,
+                  size: 22,
+                ),
               ),
               if (extended) ...[
                 const SizedBox(width: 12),
@@ -175,7 +206,9 @@ class _SideNav extends StatelessWidget {
                     'Expense Tracker',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
+                    style: textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
                 ),
               ],
@@ -199,7 +232,13 @@ class _SideNav extends StatelessWidget {
                 CircleAvatar(
                   radius: 18,
                   backgroundColor: scheme.primary.withValues(alpha: 0.12),
-                  child: Text(initial, style: TextStyle(color: scheme.primary, fontWeight: FontWeight.w700)),
+                  child: Text(
+                    initial,
+                    style: TextStyle(
+                      color: scheme.primary,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
                 ),
                 const SizedBox(width: 12),
                 Expanded(
@@ -207,7 +246,9 @@ class _SideNav extends StatelessWidget {
                     displayName ?? 'Signed in',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w600),
+                    style: textTheme.bodyMedium?.copyWith(
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
                 ),
                 IconButton(
@@ -230,7 +271,11 @@ class _SideNav extends StatelessWidget {
 }
 
 class _NavItem extends StatelessWidget {
-  const _NavItem({required this.destination, required this.selected, required this.extended});
+  const _NavItem({
+    required this.destination,
+    required this.selected,
+    required this.extended,
+  });
 
   final ShellDestination destination;
   final bool selected;
@@ -241,17 +286,28 @@ class _NavItem extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     final color = selected ? scheme.primary : scheme.onSurfaceVariant;
     final item = Material(
-      color: selected ? scheme.primary.withValues(alpha: 0.12) : Colors.transparent,
+      color: selected
+          ? scheme.primary.withValues(alpha: 0.12)
+          : Colors.transparent,
       borderRadius: BorderRadius.circular(12),
       child: InkWell(
         borderRadius: BorderRadius.circular(12),
         onTap: () => context.go(destination.path),
         child: Padding(
-          padding: EdgeInsets.symmetric(horizontal: extended ? 14 : 0, vertical: 12),
+          padding: EdgeInsets.symmetric(
+            horizontal: extended ? 14 : 0,
+            vertical: 12,
+          ),
           child: Row(
-            mainAxisAlignment: extended ? MainAxisAlignment.start : MainAxisAlignment.center,
+            mainAxisAlignment: extended
+                ? MainAxisAlignment.start
+                : MainAxisAlignment.center,
             children: [
-              Icon(selected ? destination.selectedIcon : destination.icon, color: color, size: 22),
+              Icon(
+                selected ? destination.selectedIcon : destination.icon,
+                color: color,
+                size: 22,
+              ),
               if (extended) ...[
                 const SizedBox(width: 14),
                 Expanded(
@@ -260,9 +316,9 @@ class _NavItem extends StatelessWidget {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                          color: selected ? scheme.primary : scheme.onSurface,
-                          fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-                        ),
+                      color: selected ? scheme.primary : scheme.onSurface,
+                      fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                    ),
                   ),
                 ),
               ],

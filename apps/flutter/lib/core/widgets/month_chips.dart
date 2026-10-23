@@ -19,7 +19,10 @@ class MonthChipBar extends StatelessWidget {
   final bool showPickOther;
 
   Future<void> _pickOther(BuildContext context) async {
-    final picked = await showMonthPickerDialog(context, initialMonthKey: selectedMonth);
+    final picked = await showMonthPickerDialog(
+      context,
+      initialMonthKey: selectedMonth,
+    );
     if (picked != null) onSelected(picked);
   }
 
@@ -36,14 +39,16 @@ class MonthChipBar extends StatelessWidget {
       children: [
         Text(
           'Viewing month',
-          style: Theme.of(context).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w600),
+          style: Theme.of(
+            context,
+          ).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w600),
         ),
         const SizedBox(height: 4),
         Text(
           'Tap a month that has bank activity. Charts and lists below use this month only.',
           style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                color: Theme.of(context).colorScheme.onSurfaceVariant,
-              ),
+            color: Theme.of(context).colorScheme.onSurfaceVariant,
+          ),
         ),
         const SizedBox(height: kSpaceTight),
         Wrap(
@@ -71,9 +76,9 @@ class MonthChipBar extends StatelessWidget {
           child: Text(
             'Selected: ${formatMonthLabel(selectedMonth)}',
             style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                  color: Theme.of(context).colorScheme.primary,
-                  fontWeight: FontWeight.w600,
-                ),
+              color: Theme.of(context).colorScheme.primary,
+              fontWeight: FontWeight.w600,
+            ),
           ),
         ),
       ],
@@ -85,7 +90,21 @@ class MonthChipBar extends StatelessWidget {
   static String _label(String yyyyMm) {
     final p = yyyyMm.split('-');
     if (p.length != 2) return yyyyMm;
-    const names = ['', 'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    const names = [
+      '',
+      'Jan',
+      'Feb',
+      'Mar',
+      'Apr',
+      'May',
+      'Jun',
+      'Jul',
+      'Aug',
+      'Sep',
+      'Oct',
+      'Nov',
+      'Dec',
+    ];
     final mi = int.tryParse(p[1]) ?? 0;
     return mi >= 1 && mi <= 12 ? '${names[mi]} ${p[0]}' : yyyyMm;
   }

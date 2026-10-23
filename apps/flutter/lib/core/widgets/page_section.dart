@@ -20,9 +20,9 @@ class PageSection extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final subtitleStyle = Theme.of(context).textTheme.bodySmall?.copyWith(
-          color: Theme.of(context).colorScheme.onSurfaceVariant,
-          height: 1.4,
-        );
+      color: Theme.of(context).colorScheme.onSurfaceVariant,
+      height: 1.4,
+    );
 
     return Padding(
       padding: EdgeInsets.only(bottom: bottomGap),
@@ -31,16 +31,15 @@ class PageSection extends StatelessWidget {
         children: [
           Text(
             title,
-            style: Theme.of(context).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w600),
+            style: Theme.of(
+              context,
+            ).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w600),
           ),
           if (subtitle != null) ...[
             const SizedBox(height: 4),
             Text(subtitle!, style: subtitleStyle),
           ],
-          if (child != null) ...[
-            const SizedBox(height: kSpaceTight),
-            child!,
-          ],
+          if (child != null) ...[const SizedBox(height: kSpaceTight), child!],
         ],
       ),
     );

@@ -1,11 +1,7 @@
 import 'package:flutter/material.dart';
 
 /// Material-style adaptive breakpoints tuned for finance dashboards.
-enum LayoutTier {
-  compact,
-  medium,
-  expanded,
-}
+enum LayoutTier { compact, medium, expanded }
 
 const double kCompactMax = 839;
 const double kMediumMax = 1199;
@@ -51,7 +47,8 @@ class AdaptiveContent extends StatelessWidget {
       child: ConstrainedBox(
         constraints: BoxConstraints(maxWidth: maxW),
         child: Padding(
-          padding: padding ?? EdgeInsets.fromLTRB(horizontal, 20, horizontal, 40),
+          padding:
+              padding ?? EdgeInsets.fromLTRB(horizontal, 20, horizontal, 40),
           child: child,
         ),
       ),
@@ -61,7 +58,11 @@ class AdaptiveContent extends StatelessWidget {
 
 /// Wide data tables: vertical + horizontal scroll (avoids viewport overflow).
 class ScrollableTableFrame extends StatelessWidget {
-  const ScrollableTableFrame({super.key, required this.table, this.minWidth = 1080});
+  const ScrollableTableFrame({
+    super.key,
+    required this.table,
+    this.minWidth = 1080,
+  });
 
   final Widget table;
   final double minWidth;

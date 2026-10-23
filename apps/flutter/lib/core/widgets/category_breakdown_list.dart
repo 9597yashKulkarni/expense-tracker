@@ -27,8 +27,8 @@ class CategoryBreakdownList extends StatelessWidget {
         child: Text(
           emptyMessage,
           style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                color: Theme.of(context).colorScheme.onSurfaceVariant,
-              ),
+            color: Theme.of(context).colorScheme.onSurfaceVariant,
+          ),
         ),
       );
     }
@@ -95,7 +95,9 @@ class _CategoryRow extends StatelessWidget {
               Expanded(
                 child: Text(
                   name,
-                  style: Theme.of(context).textTheme.bodyLarge?.copyWith(fontWeight: FontWeight.w500),
+                  style: Theme.of(
+                    context,
+                  ).textTheme.bodyLarge?.copyWith(fontWeight: FontWeight.w500),
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                 ),
@@ -103,11 +105,17 @@ class _CategoryRow extends StatelessWidget {
               const SizedBox(width: 8),
               Text(
                 formatInr(total),
-                style: Theme.of(context).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700),
+                style: Theme.of(
+                  context,
+                ).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700),
               ),
               if (onTap != null) ...[
                 const SizedBox(width: 4),
-                Icon(Icons.chevron_right, size: 22, color: Theme.of(context).colorScheme.outline),
+                Icon(
+                  Icons.chevron_right,
+                  size: 22,
+                  color: Theme.of(context).colorScheme.outline,
+                ),
               ],
             ],
           ),

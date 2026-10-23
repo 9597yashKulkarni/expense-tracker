@@ -25,6 +25,7 @@ class _ImportPageState extends State<ImportPage> with SingleTickerProviderStateM
   List<dynamic> _accounts = [];
   String? _accountId;
   bool _incremental = true;
+  bool _replace = false;
   String? _fileName;
   List<int>? _pickedBytes;
   List<Map<String, dynamic>> _preview = [];
@@ -116,6 +117,7 @@ class _ImportPageState extends State<ImportPage> with SingleTickerProviderStateM
       bytes: bytes,
       accountId: _accountId!,
       incremental: _incremental,
+      replace: _replace,
       dryRun: dryRun,
     );
     final rows = (res['rows'] as List?)?.cast<Map<String, dynamic>>() ?? [];
@@ -145,6 +147,7 @@ class _ImportPageState extends State<ImportPage> with SingleTickerProviderStateM
           bytes: _pickedBytes!,
           accountId: _accountId!,
           incremental: _incremental,
+          replace: _replace,
         );
       } else if (_preview.isNotEmpty) {
         res = await api.post('/imports/statement', {
@@ -225,8 +228,19 @@ class _ImportPageState extends State<ImportPage> with SingleTickerProviderStateM
             contentPadding: EdgeInsets.zero,
             title: const Text('Skip duplicates'),
             subtitle: const Text('Incremental import — don’t insert rows already on this account'),
-            value: _incremental,
-            onChanged: (v) => setState(() => _incremental = v),
+            value: _incremental && !_replace,
+            onChanged: _replace ? null : (v) => setState(() => _incremental = v),
+          ),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Replace my earlier import for these dates'),
+            subtitle: const Text(
+              'Bank files only. Deletes this account’s previously imported statement rows between the '
+              'file’s first and last date, then imports the file again (categories are kept). '
+              'Use this to fix rows that an older version read wrongly.',
+            ),
+            value: _replace,
+            onChanged: (v) => setState(() => _replace = v),
           ),
           if (_error != null)
             Padding(
@@ -253,7 +267,8 @@ class _ImportPageState extends State<ImportPage> with SingleTickerProviderStateM
 
   Widget _accountPicker() {
     return DropdownButtonFormField<String>(
-      value: _accountId,
+      key: ValueKey(_accountId),
+      initialValue: _accountId,
       decoration: const InputDecoration(labelText: 'Import into account'),
       items: [
         for (final a in _accounts)
@@ -369,7 +384,8 @@ class _ImportPageState extends State<ImportPage> with SingleTickerProviderStateM
           Text('Default account for forwarded mail', style: Theme.of(context).textTheme.titleSmall),
           const SizedBox(height: 8),
           DropdownButtonFormField<String?>(
-            value: _inboundEmail!['defaultAccountId'] as String? ?? _accountId,
+            key: ValueKey(_inboundEmail!['defaultAccountId']),
+            initialValue: _inboundEmail!['defaultAccountId'] as String? ?? _accountId,
             items: [
               for (final a in _accounts)
                 DropdownMenuItem(value: a['id'] as String, child: Text(a['name'] as String)),
@@ -399,13 +415,14 @@ class _ImportPageState extends State<ImportPage> with SingleTickerProviderStateM
             Text(
               dry
                   ? '${r['parsed']} rows parsed (not saved yet)'
-                  : 'Inserted ${r['inserted'] ?? 0}, skipped ${r['duplicates'] ?? 0} duplicates, '
+                  : '${(r['replaced'] ?? 0) > 0 ? 'Replaced ${r['replaced']} earlier rows. ' : ''}'
+                      'Inserted ${r['inserted'] ?? 0}, skipped ${r['duplicates'] ?? 0} duplicates, '
                       'rejected ${r['rejected'] ?? 0}.${r['bank'] != null ? ' Bank: ${r['bank']}.' : ''}',
             ),
             if (!dry && ((r['needsReview'] as num?) ?? 0) > 0) ...[
               const SizedBox(height: 8),
               Text(
-                '${r['needsReview']} still need categories — open Transactions and tap Auto-match.',
+                '${r['needsReview']} still need categories — open Transactions and tap “Apply saved category rules”, or pick a category on each row.',
                 style: Theme.of(context).textTheme.bodySmall,
               ),
             ],

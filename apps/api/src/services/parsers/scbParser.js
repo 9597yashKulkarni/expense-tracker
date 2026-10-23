@@ -33,10 +33,17 @@ export function parseScbText(text) {
       continue;
     }
 
-    const extracted = extractTxnAndBalance(body, prevBalance);
-    if (!extracted) continue;
+    const extracted = extractTxnAndBalance(body, prevBalance) ?? extractFromBalanceMovement(body, prevBalance);
+    if (!extracted) {
+      // An unreadable row must not leave a stale balance, or the next row's delta would span two rows.
+      prevBalance = popBalanceFromEnd(body.trim())?.val ?? null;
+      continue;
+    }
     const { amount, balance, suffixLen } = extracted;
-    if (!isPlausibleTxnAmount(amount)) continue;
+    if (!isPlausibleTxnAmount(amount)) {
+      prevBalance = balance;
+      continue;
+    }
 
     const description = body.slice(0, body.length - suffixLen).replace(/\s+/g, ' ').trim();
     let direction;
@@ -77,6 +84,19 @@ export function extractTxnAndBalance(body, prevBalance = null) {
     balance: balPop.val,
     suffixLen: txnPop.raw.length + balPop.raw.length,
   };
+}
+
+/**
+ * Fallback when no suffix candidate matches: the running balance is authoritative, so with a known
+ * previous balance the movement itself is the amount. Keeps one bad row from dropping its neighbours.
+ */
+export function extractFromBalanceMovement(body, prevBalance) {
+  if (prevBalance == null) return null;
+  const balPop = popBalanceFromEnd(body.trim());
+  if (!balPop?.val) return null;
+  const delta = Math.round(Math.abs(balPop.val - prevBalance) * 100) / 100;
+  if (delta <= 0) return null;
+  return { amount: delta, balance: balPop.val, suffixLen: balPop.raw.length };
 }
 
 /**
@@ -172,7 +192,7 @@ function shortenPayee(description) {
   const upi = d.match(/^UPI\/\d+\/([^/]+)/i);
   if (upi) return tidyLabel(upi[1]);
 
-  if (/^ATM WITHDRAWAL/i.test(d)) return 'ATM withdrawal';
+  if (/ATM WITHDRAWAL/i.test(d)) return 'ATM withdrawal';
 
   if (/^PURCHASE /i.test(d)) {
     const m = d.match(/^PURCHASE\s+(.+?)\s+PUNE\s+IN/i) || d.match(/^PURCHASE\s+(.+?)\s+PUNE/i);
@@ -180,7 +200,7 @@ function shortenPayee(description) {
   }
 
   if (/GROWW PAY SERVICES/i.test(d)) return 'GROWW (auto-debit)';
-  if (/^NACH DR/i.test(d)) {
+  if (/NACH\s*DR/i.test(d)) {
     if (/INDIAN BANK/i.test(d)) return 'Indian Bank (NACH)';
     return 'NACH debit';
   }
@@ -191,7 +211,8 @@ function shortenPayee(description) {
     return 'NEFT transfer';
   }
 
-  return tidyLabel(d.slice(0, 120));
+  const withoutLeadingRef = d.replace(/^[A-Z0-9]{12,}\s*/, '');
+  return tidyLabel((withoutLeadingRef || d).slice(0, 120));
 }
 
 /** Insert spaces where PDF glued words (CENTREINDIA → CENTRE INDIA). */

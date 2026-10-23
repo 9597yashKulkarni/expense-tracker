@@ -2,7 +2,11 @@ import 'package:intl/intl.dart';
 
 import 'json_parse.dart';
 
-final _inr = NumberFormat.currency(locale: 'en_IN', symbol: '₹', decimalDigits: 0);
+final _inr = NumberFormat.currency(
+  locale: 'en_IN',
+  symbol: '₹',
+  decimalDigits: 0,
+);
 
 String formatInr(dynamic value) => _inr.format(asNum(value));
 

@@ -32,7 +32,8 @@ String formatApiError(dynamic err) {
 }
 
 class ApiClient {
-  ApiClient({http.Client? client, String? token}) : _client = client ?? http.Client() {
+  ApiClient({http.Client? client, String? token})
+    : _client = client ?? http.Client() {
     _token = token;
   }
 
@@ -66,16 +67,23 @@ class ApiClient {
   Uri _uri(String path) => Uri.parse('${ApiConfig.baseUrl}$path');
 
   Map<String, String> get _jsonHeaders => {
-        'Content-Type': 'application/json',
-        if (_token != null) 'Authorization': 'Bearer $_token',
-      };
+    'Content-Type': 'application/json',
+    if (_token != null) 'Authorization': 'Bearer $_token',
+  };
 
   Map<String, String> get _authHeaders => {
-        if (_token != null) 'Authorization': 'Bearer $_token',
-      };
+    if (_token != null) 'Authorization': 'Bearer $_token',
+  };
 
-  Future<Map<String, dynamic>> post(String path, Map<String, dynamic> json) async {
-    final res = await _client.post(_uri(path), headers: _jsonHeaders, body: jsonEncode(json));
+  Future<Map<String, dynamic>> post(
+    String path,
+    Map<String, dynamic> json,
+  ) async {
+    final res = await _client.post(
+      _uri(path),
+      headers: _jsonHeaders,
+      body: jsonEncode(json),
+    );
     return _decode(res);
   }
 
@@ -84,13 +92,27 @@ class ApiClient {
     return _decode(res);
   }
 
-  Future<Map<String, dynamic>> put(String path, Map<String, dynamic> json) async {
-    final res = await _client.put(_uri(path), headers: _jsonHeaders, body: jsonEncode(json));
+  Future<Map<String, dynamic>> put(
+    String path,
+    Map<String, dynamic> json,
+  ) async {
+    final res = await _client.put(
+      _uri(path),
+      headers: _jsonHeaders,
+      body: jsonEncode(json),
+    );
     return _decode(res);
   }
 
-  Future<Map<String, dynamic>> patch(String path, Map<String, dynamic> json) async {
-    final res = await _client.patch(_uri(path), headers: _jsonHeaders, body: jsonEncode(json));
+  Future<Map<String, dynamic>> patch(
+    String path,
+    Map<String, dynamic> json,
+  ) async {
+    final res = await _client.patch(
+      _uri(path),
+      headers: _jsonHeaders,
+      body: jsonEncode(json),
+    );
     return _decode(res);
   }
 
@@ -117,6 +139,28 @@ class ApiClient {
     throw ApiException('Request failed (${res.statusCode})');
   }
 
+  /// List endpoint that also reports the unpaginated total (`X-Total-Count`).
+  Future<({List<dynamic> items, int total})> getListWithTotal(
+    String path,
+  ) async {
+    final res = await _client.get(_uri(path), headers: _authHeaders);
+    dynamic body;
+    try {
+      body = res.body.isEmpty ? [] : jsonDecode(res.body);
+    } catch (_) {
+      throw ApiException('Invalid server response (${res.statusCode})');
+    }
+    if (res.statusCode >= 200 && res.statusCode < 300 && body is List) {
+      final total =
+          int.tryParse(res.headers['x-total-count'] ?? '') ?? body.length;
+      return (items: body, total: total);
+    }
+    if (body is Map && body['error'] != null) {
+      throw ApiException(formatApiError(body['error']));
+    }
+    throw ApiException('Request failed (${res.statusCode})');
+  }
+
   /// Multipart upload for Excel/PDF statement import.
   Future<Map<String, dynamic>> uploadStatementFile({
     required String endpoint,
@@ -124,14 +168,18 @@ class ApiClient {
     required List<int> bytes,
     required String accountId,
     bool incremental = true,
+    bool replace = false,
     bool dryRun = false,
   }) async {
     final req = http.MultipartRequest('POST', _uri(endpoint));
     req.headers.addAll(_authHeaders);
     req.fields['accountId'] = accountId;
     req.fields['incremental'] = incremental.toString();
+    req.fields['replace'] = replace.toString();
     req.fields['dryRun'] = dryRun.toString();
-    req.files.add(http.MultipartFile.fromBytes('file', bytes, filename: fileName));
+    req.files.add(
+      http.MultipartFile.fromBytes('file', bytes, filename: fileName),
+    );
     final streamed = await _client.send(req);
     final res = await http.Response.fromStream(streamed);
     return _decode(res);

@@ -17,7 +17,7 @@ import { pool } from './db.js';
 const app = express();
 const port = Number(process.env.PORT) || 4000;
 
-app.use(cors({ origin: true, credentials: true }));
+app.use(cors({ origin: true, credentials: true, exposedHeaders: ['X-Total-Count'] }));
 app.use(express.json({ limit: '5mb' }));
 
 app.get('/health', async (_req, res) => {

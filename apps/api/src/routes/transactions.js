@@ -5,6 +5,7 @@ import { requireAuth } from '../middleware/auth.js';
 import { insertTransaction } from '../services/insertTransaction.js';
 import { resolveCategory } from '../services/categorize.js';
 import { assertCategoryMatchesDirection } from '../services/categoryValidation.js';
+import { periodClause, resolvePeriod } from '../services/period.js';
 
 const router = Router();
 
@@ -25,35 +26,35 @@ const updateSchema = createSchema.partial().extend({
 });
 
 router.get('/', requireAuth, async (req, res) => {
-  const month = req.query.month;
   const needsReview = req.query.needsReview === 'true';
-  let sql = `
-    SELECT t.id, t.account_id, t.category_id, t.booked_at, t.amount, t.direction,
-           t.payee, t.note, t.source, t.needs_review, t.created_at,
-           c.name AS category_name, c.icon AS category_icon,
-           a.name AS account_name
-    FROM transactions t
-    LEFT JOIN categories c ON c.id = t.category_id
-    JOIN financial_accounts a ON a.id = t.account_id
-    WHERE t.user_id = $1`;
+  const period = resolvePeriod(req.query, { defaultKind: null });
+  const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 200, 1), 500);
+  const offset = Math.max(parseInt(req.query.offset, 10) || 0, 0);
   const params = [req.userId];
-  let paramIdx = 2;
-  if (needsReview) {
-    sql += ' AND t.needs_review = true';
-  }
-  if (month && /^\d{4}-\d{2}$/.test(String(month))) {
-    sql += ` AND t.booked_at >= $${paramIdx}::date AND t.booked_at < ($${paramIdx}::date + interval '1 month')`;
-    params.push(`${month}-01`);
-    paramIdx += 1;
-  }
+  let where = 't.user_id = $1';
+  if (needsReview) where += ' AND t.needs_review = true';
+  where += periodClause(period, 't.booked_at', params);
   const categoryId = req.query.categoryId;
   if (categoryId && /^[0-9a-f-]{36}$/i.test(String(categoryId))) {
-    sql += ` AND t.category_id = $${paramIdx}`;
     params.push(String(categoryId));
-    paramIdx += 1;
+    where += ` AND t.category_id = $${params.length}`;
   }
-  sql += ' ORDER BY t.booked_at DESC, t.created_at DESC LIMIT 500';
-  const result = await query(sql, params);
+  const total = await query(`SELECT COUNT(*)::int AS count FROM transactions t WHERE ${where}`, params);
+  params.push(limit, offset);
+  const result = await query(
+    `SELECT t.id, t.account_id, t.category_id, t.booked_at, t.amount, t.direction,
+            t.payee, t.note, t.source, t.needs_review, t.created_at,
+            c.name AS category_name, c.icon AS category_icon,
+            a.name AS account_name
+     FROM transactions t
+     LEFT JOIN categories c ON c.id = t.category_id
+     JOIN financial_accounts a ON a.id = t.account_id
+     WHERE ${where}
+     ORDER BY t.booked_at DESC, t.created_at DESC, t.id
+     LIMIT $${params.length - 1} OFFSET $${params.length}`,
+    params,
+  );
+  res.set('X-Total-Count', String(total.rows[0].count));
   res.json(result.rows.map(mapTxn));
 });
 
@@ -74,6 +75,13 @@ router.post('/', requireAuth, async (req, res) => {
     [d.accountId, req.userId],
   );
   if (!acc.rows.length) return res.status(400).json({ error: 'Invalid account' });
+  if (d.categoryId) {
+    try {
+      await assertCategoryMatchesDirection(req.userId, d.categoryId, d.direction);
+    } catch (e) {
+      return res.status(e.status || 400).json({ error: e.message });
+    }
+  }
   const result = await insertTransaction(req.userId, d);
   if (result.status === 'duplicate') {
     return res.status(409).json({ error: 'Duplicate transaction' });

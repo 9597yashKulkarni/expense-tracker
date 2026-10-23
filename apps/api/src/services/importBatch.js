@@ -10,9 +10,46 @@ import { isPlausibleTxnAmount } from './parsers/rowUtils.js';
  * @param {string} opts.accountId
  * @param {Array} opts.rows
  * @param {boolean} opts.incremental
+ * @param {boolean} [opts.replace] delete this account's earlier statement rows in the file's date range first (categories are carried over)
  * @param {'statement'|'email'|'import'} opts.source
  */
-export async function importStatementBatch({ userId, accountId, rows, incremental = true, source = 'statement' }) {
+function withOccurrences(userId, accountId, sortedRows) {
+  const seen = new Map();
+  return sortedRows.map((row) => {
+    const base = fingerprintFromRow(userId, accountId, row);
+    const occurrence = seen.get(base) ?? 0;
+    seen.set(base, occurrence + 1);
+    return { ...row, occurrence, fingerprint: occurrence ? fingerprintFromRow(userId, accountId, { ...row, occurrence }) : base };
+  });
+}
+
+async function removeEarlierStatementRows(userId, accountId, sorted) {
+  const from = sorted[0].bookedAt;
+  const to = sorted[sorted.length - 1].bookedAt;
+  const removed = await query(
+    `DELETE FROM transactions
+     WHERE user_id = $1 AND account_id = $2 AND source = 'statement'
+       AND booked_at BETWEEN $3::date AND $4::date
+     RETURNING to_char(booked_at, 'YYYY-MM-DD') AS booked_at, direction, payee, category_id`,
+    [userId, accountId, from, to],
+  );
+  const carried = new Map();
+  for (const r of removed.rows) {
+    if (!r.category_id) continue;
+    const key = `${r.booked_at}|${r.direction}|${r.payee || ''}`;
+    carried.set(key, [...(carried.get(key) ?? []), r.category_id]);
+  }
+  return { removedCount: removed.rowCount, carried };
+}
+
+export async function importStatementBatch({
+  userId,
+  accountId,
+  rows,
+  incremental = true,
+  replace = false,
+  source = 'statement',
+}) {
   const acc = await query(
     'SELECT id, last_import_fingerprint FROM financial_accounts WHERE id = $1 AND user_id = $2',
     [accountId, userId],
@@ -21,12 +58,22 @@ export async function importStatementBatch({ userId, accountId, rows, incrementa
     throw Object.assign(new Error('Invalid account'), { status: 400 });
   }
 
-  const sorted = [...rows].sort((a, b) => a.bookedAt.localeCompare(b.bookedAt));
+  const sorted = withOccurrences(
+    userId,
+    accountId,
+    [...rows].sort((a, b) => a.bookedAt.localeCompare(b.bookedAt)),
+  );
   let startIdx = 0;
   const watermark = acc.rows[0].last_import_fingerprint;
-  if (incremental && watermark) {
-    const idx = sorted.findIndex((row) => fingerprintFromRow(userId, accountId, row) === watermark);
+  if (incremental && !replace && watermark) {
+    const idx = sorted.findIndex((row) => row.fingerprint === watermark);
     if (idx >= 0) startIdx = idx + 1;
+  }
+
+  let replaced = 0;
+  let carried = new Map();
+  if (replace && sorted.length) {
+    ({ removedCount: replaced, carried } = await removeEarlierStatementRows(userId, accountId, sorted));
   }
 
   const slice = sorted.slice(startIdx);
@@ -41,8 +88,12 @@ export async function importStatementBatch({ userId, accountId, rows, incrementa
       rejected += 1;
       continue;
     }
+    const carryKey = `${row.bookedAt}|${row.direction}|${row.payee || ''}`;
+    const carriedCategory = carried.get(carryKey)?.shift() ?? null;
     const result = await insertTransaction(userId, {
       accountId,
+      categoryId: carriedCategory,
+      occurrence: row.occurrence,
       bookedAt: row.bookedAt,
       amount: row.amount,
       direction: row.direction,
@@ -63,7 +114,7 @@ export async function importStatementBatch({ userId, accountId, rows, incrementa
   }
 
   if (sorted.length) {
-    lastFingerprint = fingerprintFromRow(userId, accountId, sorted[sorted.length - 1]);
+    lastFingerprint = sorted[sorted.length - 1].fingerprint;
   }
   if (lastFingerprint) {
     await query(
@@ -74,6 +125,7 @@ export async function importStatementBatch({ userId, accountId, rows, incrementa
 
   return {
     inserted,
+    replaced,
     duplicates,
     rejected,
     skippedBeforeWatermark: startIdx,

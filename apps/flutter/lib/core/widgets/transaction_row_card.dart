@@ -44,13 +44,15 @@ class TransactionRowCard extends StatelessWidget {
                   children: [
                     Text(
                       dayLabel,
-                      style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
+                      style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
                     ),
                     Text(
                       monthLabel,
                       style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                            color: Theme.of(context).colorScheme.onSurfaceVariant,
-                          ),
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      ),
                     ),
                   ],
                 ),
@@ -61,26 +63,34 @@ class TransactionRowCard extends StatelessWidget {
                   children: [
                     Text(
                       formatPayeeLabel(t['payee'], maxLen: 80),
-                      style: Theme.of(context).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w600),
+                      style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.w600,
+                      ),
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                     ),
                     const SizedBox(height: 4),
                     Text(
                       [
-                        if (category != null) '$categoryIcon $category' else 'No category yet',
+                        if (category != null)
+                          '$categoryIcon $category'
+                        else
+                          'No category yet',
                         if (t['accountName'] != null) '${t['accountName']}',
                       ].join(' · '),
                       style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                            color: Theme.of(context).colorScheme.onSurfaceVariant,
-                          ),
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      ),
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                     ),
                     if (needsReview) ...[
                       const SizedBox(height: 8),
                       Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 2,
+                        ),
                         decoration: BoxDecoration(
                           color: Colors.orange.shade50,
                           borderRadius: BorderRadius.circular(8),
@@ -88,7 +98,8 @@ class TransactionRowCard extends StatelessWidget {
                         ),
                         child: Text(
                           'Tap to choose a category',
-                          style: Theme.of(context).textTheme.labelSmall?.copyWith(color: Colors.orange.shade900),
+                          style: Theme.of(context).textTheme.labelSmall
+                              ?.copyWith(color: Colors.orange.shade900),
                         ),
                       ),
                     ],
@@ -102,9 +113,11 @@ class TransactionRowCard extends StatelessWidget {
                   Text(
                     '${debit ? '−' : '+'}${formatInr(t['amount'])}',
                     style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                          fontWeight: FontWeight.w700,
-                          color: debit ? const Color(0xFFC2410C) : const Color(0xFF15803D),
-                        ),
+                      fontWeight: FontWeight.w700,
+                      color: debit
+                          ? const Color(0xFFC2410C)
+                          : const Color(0xFF15803D),
+                    ),
                   ),
                   if (onDelete != null)
                     IconButton(
@@ -112,7 +125,10 @@ class TransactionRowCard extends StatelessWidget {
                       iconSize: 20,
                       tooltip: 'Remove this transaction',
                       onPressed: onDelete,
-                      icon: Icon(Icons.delete_outline, color: Theme.of(context).colorScheme.outline),
+                      icon: Icon(
+                        Icons.delete_outline,
+                        color: Theme.of(context).colorScheme.outline,
+                      ),
                     ),
                 ],
               ),
@@ -124,7 +140,21 @@ class TransactionRowCard extends StatelessWidget {
   }
 
   static String _monthShort(String mm) {
-    const names = ['', 'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    const names = [
+      '',
+      'Jan',
+      'Feb',
+      'Mar',
+      'Apr',
+      'May',
+      'Jun',
+      'Jul',
+      'Aug',
+      'Sep',
+      'Oct',
+      'Nov',
+      'Dec',
+    ];
     final i = int.tryParse(mm) ?? 0;
     return i >= 1 && i <= 12 ? names[i] : mm;
   }

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { parseEmailAlerts } from '../src/services/parsers/emailParser.js';
 import { parsePdfText } from '../src/services/parsers/pdfParser.js';
-import { extractTxnAndBalance } from '../src/services/parsers/scbParser.js';
+import { extractTxnAndBalance, extractFromBalanceMovement, parseScbText } from '../src/services/parsers/scbParser.js';
 import { normalizeDate, parseAmount, rowsFromTable } from '../src/services/parsers/rowUtils.js';
 
 test('normalizeDate handles DD/MM/YYYY and ISO', () => {
@@ -124,4 +124,27 @@ Axis Bank
   const { rows, bank } = parsePdfText(sample);
   assert.equal(bank, 'axis');
   assert.ok(rows.length >= 3);
+});
+
+test('extractFromBalanceMovement uses the balance delta when no amount column is readable', () => {
+  const r = extractFromBalanceMovement('UPI/1/CAFE8,766.00', 10000);
+  assert.equal(r.amount, 1234);
+  assert.equal(r.balance, 8766);
+  assert.equal(extractFromBalanceMovement('UPI/1/CAFE8,766.00', null), null);
+});
+
+test('parseScbText keeps following rows when one row has no readable amount column', () => {
+  const sample = `
+Standard Chartered
+SCBL0036001
+Date Value Date DescriptionCheque DepositWithdrawalBalance
+01 Jun 202601 Jun 2026BALANCE FORWARD10,000.00
+02 Jun 202602 Jun 2026UPI/1/CAFE8,766.00
+03 Jun 202603 Jun 2026UPI/2/SHOP100.00 8,666.00
+`;
+  const rows = parseScbText(sample);
+  assert.equal(rows.length, 2);
+  assert.equal(rows[0].amount, 1234);
+  assert.equal(rows[0].direction, 'debit');
+  assert.equal(rows[1].amount, 100);
 });

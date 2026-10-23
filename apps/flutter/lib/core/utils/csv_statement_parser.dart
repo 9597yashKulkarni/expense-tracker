@@ -4,10 +4,15 @@
 /// Direction optional — negative amount → debit, positive → credit.
 class CsvStatementParser {
   static List<Map<String, dynamic>> parse(String text) {
-    final lines = text.split(RegExp(r'\r?\n')).where((l) => l.trim().isNotEmpty).toList();
+    final lines = text
+        .split(RegExp(r'\r?\n'))
+        .where((l) => l.trim().isNotEmpty)
+        .toList();
     if (lines.isEmpty) return [];
 
-    final header = _splitLine(lines.first).map((h) => h.toLowerCase().trim()).toList();
+    final header = _splitLine(
+      lines.first,
+    ).map((h) => h.toLowerCase().trim()).toList();
     final dateIdx = header.indexOf('date');
     final amountIdx = header.indexOf('amount');
     if (dateIdx < 0 || amountIdx < 0) {
@@ -34,7 +39,9 @@ class CsvStatementParser {
       var direction = 'debit';
       if (dirIdx >= 0 && cols.length > dirIdx) {
         final d = cols[dirIdx].toLowerCase();
-        if (d.startsWith('c') || d == 'in' || d == 'income') direction = 'credit';
+        if (d.startsWith('c') || d == 'in' || d == 'income') {
+          direction = 'credit';
+        }
       } else if (double.tryParse(cols[amountIdx].replaceAll(',', '')) != null &&
           cols[amountIdx].contains('-')) {
         direction = 'debit';
@@ -44,8 +51,12 @@ class CsvStatementParser {
         direction = 'credit';
       }
 
-      final payee = descIdx >= 0 && cols.length > descIdx ? cols[descIdx].trim() : null;
-      final note = noteIdx >= 0 && cols.length > noteIdx ? cols[noteIdx].trim() : null;
+      final payee = descIdx >= 0 && cols.length > descIdx
+          ? cols[descIdx].trim()
+          : null;
+      final note = noteIdx >= 0 && cols.length > noteIdx
+          ? cols[noteIdx].trim()
+          : null;
 
       rows.add({
         'bookedAt': bookedAt,

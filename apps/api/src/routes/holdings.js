@@ -87,6 +87,11 @@ router.post('/snapshots', requireAuth, async (req, res) => {
   const parsed = snapshotSchema.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: parsed.error.flatten() });
   const d = parsed.data;
+  const owned = await query('SELECT id FROM financial_accounts WHERE id = $1 AND user_id = $2', [
+    d.accountId,
+    req.userId,
+  ]);
+  if (!owned.rows.length) return res.status(400).json({ error: 'Invalid account' });
   await query(
     `INSERT INTO balance_snapshots (user_id, account_id, as_of_date, balance_inr)
      VALUES ($1, $2, $3, $4)

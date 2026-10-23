@@ -52,7 +52,7 @@ class _RulesPageState extends State<RulesPage> {
             ),
             const SizedBox(height: 12),
             DropdownButtonFormField<String>(
-              value: catId,
+              initialValue: catId,
               decoration: const InputDecoration(labelText: 'Category'),
               items: [
                 for (final c in _categories)

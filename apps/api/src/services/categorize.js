@@ -1,13 +1,18 @@
 import { query } from '../db.js';
 import { resolveCategoryByHeuristic } from './categoryHeuristics.js';
 
-async function resolveFromRules(userId, fields) {
+export function categoryKindForDirection(direction) {
+  return direction === 'credit' ? 'income' : 'expense';
+}
+
+async function resolveFromRules(userId, fields, direction) {
   const rules = await query(
-    `SELECT category_id, match_type, match_value
-     FROM category_rules
-     WHERE user_id = $1
-     ORDER BY priority DESC, created_at ASC`,
-    [userId],
+    `SELECT r.category_id, r.match_type, r.match_value
+     FROM category_rules r
+     JOIN categories c ON c.id = r.category_id AND c.user_id = r.user_id
+     WHERE r.user_id = $1 AND c.kind = $2
+     ORDER BY r.priority DESC, r.created_at ASC`,
+    [userId, categoryKindForDirection(direction)],
   );
   const payee = (fields.payee || '').toLowerCase();
   const note = (fields.note || '').toLowerCase();
@@ -30,7 +35,7 @@ async function resolveFromRules(userId, fields) {
  * @returns {Promise<string|null>} category_id
  */
 export async function resolveCategory(userId, fields, direction = 'debit') {
-  const fromRules = await resolveFromRules(userId, fields);
+  const fromRules = await resolveFromRules(userId, fields, direction);
   if (fromRules) return fromRules;
   return resolveCategoryByHeuristic(userId, fields, direction);
 }
