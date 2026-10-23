@@ -1,7 +1,7 @@
 # Expense Tracker — Implementation Document
 
 > **Living document.** Update this file whenever requirements change or a phase ships.  
-> **Last updated:** 2026-10-24 (IST)  
+> **Last updated:** 2026-10-24 (IST, pass 2)  
 > **Branch reference:** `cursor/expense-tracker-2c67`  
 > **Maintainers:** When you finish a feature, edit §5 (implemented), §6 (roadmap checkboxes), and add a line to §10 (changelog).
 
@@ -177,8 +177,9 @@ Defined in `apps/api/db/init.sql`.
 | `households` | Shared group (schema only; **API/UI not wired**) |
 | `household_members` | Membership roles |
 | `categories` | Per-user categories; system set seeded on register |
-| `financial_accounts` | Bank/cash/investment/loan accounts |
-| `transactions` | Cashflow lines; `dedupe_key` for idempotency |
+| `financial_accounts` | Bank/cash/investment/loan accounts; `last_import_fingerprint` for incremental CSV |
+| `category_rules` | Auto-categorise by payee/note/raw contains |
+| `transactions` | Cashflow lines; `dedupe_key`; `needs_review` for review queue |
 | `budgets` | Monthly limit per category |
 | `holdings` | Investment positions (manual) |
 | `balance_snapshots` | Point-in-time account balance for NW |
@@ -205,14 +206,21 @@ Food, Groceries, Transport, Rent, Utilities, Shopping, Health, Entertainment, Ed
 | GET | `/me` | Done | |
 | GET/POST | `/categories` | Done | |
 | GET/POST/PATCH | `/accounts` | Done | |
-| GET/POST | `/transactions` | Done | `?month=YYYY-MM` |
-| PATCH | `/transactions/:id/category` | Done | |
+| GET/POST | `/transactions` | Done | `?month=YYYY-MM`, `?needsReview=true` |
+| GET | `/transactions/review-count` | Done | |
+| PATCH | `/transactions/:id` | Done | Edit fields + re-run rules |
+| DELETE | `/transactions/:id` | Done | |
+| PATCH | `/transactions/:id/category` | Done | Optional `createRule` |
+| GET/POST/DELETE | `/category-rules` | Done | Payee/note/raw contains |
+| POST | `/imports/statement` | Done | JSON rows; incremental fingerprint |
 | GET/PUT | `/budgets` | Done | Spent + alert level in GET |
-| GET | `/dashboard/summary` | Done | Month totals, by category, NW assets sum, budget alert count |
+| GET | `/dashboard/summary` | Done | NW assets − liabilities, review queue count |
 | GET/POST | `/holdings` | Done | |
 | POST | `/holdings/snapshots` | Done | Balance snapshot for NW |
 
-**Not implemented:** household CRUD, invites, share flags enforcement, email webhook, SMS, file upload, categorisation rules engine, recurring detection.
+**Migrations:** `apps/api/db/init.sql` (greenfield); existing DBs run `002_rules_import_review.sql`.
+
+**Not implemented:** household CRUD, invites, email webhook, SMS, Excel/PDF parsers, apply-rule retroactively bulk, recurring detection.
 
 ### 5.2 Flutter client
 
@@ -221,10 +229,12 @@ Food, Groceries, Transport, Rent, Utilities, Shopping, Health, Entertainment, Ed
 | Auth (login/register/logout) | Done | `shared_preferences` token |
 | Adaptive shell | Done | Bottom nav / rail / extended rail |
 | Dashboard | Done | Tiered layout (1 / 2 / 4 column stats) |
-| Transactions | Done | Table on wide; add dialog |
+| Transactions | Done | Review filter; edit category + rule; delete |
+| CSV import | Done | `/import` — parse client-side, POST batch |
+| Category rules | Done | `/rules` — list/add/delete |
 | Accounts | Done | Grid columns by width; add dialog |
 | Budgets | Done | Progress + alerts; set budget |
-| Net worth | Done | Manual holdings; summary card |
+| Net worth | Done | Manual holdings; dashboard NW incl. liabilities |
 | Android SMS | Not started | |
 | iOS / web parity | Web + manual OK | |
 
@@ -247,7 +257,7 @@ Additional UX:
 ### 5.4 Local run (verified approach)
 
 1. Postgres: `docker compose up -d db` **or** Homebrew `postgresql@16` on 5432.
-2. Apply schema: `psql … -f apps/api/db/init.sql` (once per DB).
+2. Apply schema: `psql … -f apps/api/db/init.sql` (once per DB); upgrades: `002_rules_import_review.sql`.
 3. `npm run dev:api` from `expense-tracker/`.
 4. `flutter run -d chrome --dart-define=API_BASE=http://localhost:4000`  
    Web server example: `--web-port=8088`.
@@ -268,17 +278,19 @@ Use checkboxes here; mirror status in §5 when completing work.
 - [x] Dashboard summary
 - [x] Manual holdings + balance snapshots (net worth v0)
 - [x] Flutter adaptive web shell
-- [ ] User-defined categorisation rules + “apply to similar”
-- [ ] Transaction edit/delete
-- [ ] Liability balances in NW total
+- [x] User-defined categorisation rules (+ create rule on categorise)
+- [x] Transaction edit/delete (delete + PATCH; full edit via PATCH)
+- [x] Liability balances in NW total (snapshot on `purpose=liability`)
+- [ ] Retroactive “apply rules to existing transactions”
 
 ### Phase 1 — Personal automation
 
 - [ ] Inbound email (forward-to unique address) + parsers (top banks)
-- [ ] Dedupe across email vs manual
-- [ ] Review queue (failed / uncategorised)
-- [ ] Excel/CSV statement upload
-- [ ] Incremental import watermark per account
+- [x] Dedupe across statement vs manual (`dedupe_key`)
+- [x] Review queue (`needs_review`, filter UI)
+- [x] CSV statement upload (client parse → API)
+- [x] Incremental import watermark per account (`last_import_fingerprint`)
+- [ ] Excel (.xlsx) upload in app
 - [ ] PDF statements (bank-by-bank)
 
 ### Phase 2 — Android SMS
@@ -360,6 +372,7 @@ When **changing breakpoints or navigation**, update §5.3 and `breakpoints.dart`
 | Date (IST) | Change |
 |------------|--------|
 | 2026-10-24 | Initial implementation doc. Phase 0 API + Flutter adaptive client. Requirements consolidated from discovery (Excel manual user, INR, household merged view, budgets in-app, AA OOS, Flutter-only UI). React web scaffold removed. |
+| 2026-10-24 | Category rules, review queue, transaction PATCH/DELETE, CSV statement import (incremental), dashboard NW liabilities + review count. Flutter: Import, Rules, transaction review UX. |
 
 ---
 
@@ -405,6 +418,29 @@ Authorization: Bearer <token>
   "month": "2026-10",
   "limitAmount": 5000
 }
+```
+
+### Import CSV (after client parses rows)
+
+```http
+POST /imports/statement
+Authorization: Bearer <token>
+
+{
+  "accountId": "<uuid>",
+  "incremental": true,
+  "rows": [
+    { "bookedAt": "2026-10-01", "amount": 450, "direction": "debit", "payee": "Swiggy" }
+  ]
+}
+```
+
+**Sample CSV:**
+
+```csv
+date,amount,direction,payee,note
+2026-10-01,450,debit,Swiggy,
+2026-10-02,85000,credit,Employer,Salary
 ```
 
 ---
