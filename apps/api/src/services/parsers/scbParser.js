@@ -1,4 +1,4 @@
-import { normalizeDate, parseAmount, directionFromText } from './rowUtils.js';
+import { normalizeDate, parseAmount, directionFromText, isPlausibleTxnAmount } from './rowUtils.js';
 
 const ROW_START = /^\d{1,2} [A-Za-z]{3} \d{4}\d{1,2} [A-Za-z]{3} \d{4}/;
 
@@ -23,19 +23,17 @@ export function parseScbText(text) {
     const body = chunk.slice(header[0].length);
 
     if (/BALANCE FORWARD/i.test(body)) {
-      const bal = parseAmount(body.match(/([\d,]+\.\d{2})$/)?.[1]);
-      if (bal != null) prevBalance = bal;
+      const balPop = popBalanceFromEnd(body.trim());
+      if (balPop?.val != null) prevBalance = balPop.val;
       continue;
     }
 
-    const tail = body.match(/([\d,]+\.\d{2})([\d,]+\.\d{2})$/);
-    if (!tail) continue;
+    const extracted = extractTxnAndBalance(body, prevBalance);
+    if (!extracted) continue;
+    const { amount, balance, suffixLen } = extracted;
+    if (!isPlausibleTxnAmount(amount)) continue;
 
-    const amount = parseAmount(tail[1]);
-    const balance = parseAmount(tail[2]);
-    if (!amount || balance == null) continue;
-
-    const description = body.slice(0, body.length - tail[0].length).replace(/\s+/g, ' ').trim();
+    const description = body.slice(0, body.length - suffixLen).replace(/\s+/g, ' ').trim();
     let direction;
     if (prevBalance != null) {
       direction = balance > prevBalance ? 'credit' : 'debit';
@@ -56,6 +54,73 @@ export function parseScbText(text) {
   }
 
   return rows;
+}
+
+const MAX_REASONABLE_TXN_INR = 10_000_000;
+
+/** Parse txn + running balance glued at row end (SCB PDF). */
+export function extractTxnAndBalance(body, prevBalance = null) {
+  const trimmed = body.trim();
+  const balPop = popBalanceFromEnd(trimmed);
+  if (!balPop?.val) return null;
+  const txnPop = pickTxnAmount(balPop.rest.trim(), prevBalance, balPop.val);
+  if (!txnPop?.val) return null;
+  return {
+    amount: txnPop.val,
+    balance: balPop.val,
+    suffixLen: txnPop.raw.length + balPop.raw.length,
+  };
+}
+
+function pickTxnAmount(rest, prevBalance, newBalance) {
+  const candidates = listTxnCandidates(rest);
+  if (!candidates.length) return null;
+  if (prevBalance != null) {
+    const delta = Math.abs(newBalance - prevBalance);
+    let best = candidates[0];
+    let bestDiff = Math.abs(best.val - delta);
+    for (const c of candidates.slice(1)) {
+      const d = Math.abs(c.val - delta);
+      if (d < bestDiff) {
+        best = c;
+        bestDiff = d;
+      }
+    }
+    const tolerance = Math.max(0.05, delta * 0.035);
+    if (bestDiff <= tolerance) return best;
+    return null;
+  }
+  return candidates.reduce((a, b) => (a.val >= b.val ? a : b));
+}
+
+function listTxnCandidates(s) {
+  const amountAtEnd =
+    /^(\d{1,2},\d{3}\.\d{2}|\d,\d{3}\.\d{2}|\d{1,3}(?:,\d{3})+\.\d{2}|\d{1,7}\.\d{2})$/;
+  const out = [];
+  for (let i = 0; i < s.length; i += 1) {
+    const suffix = s.slice(i);
+    const m = suffix.match(amountAtEnd);
+    if (!m) continue;
+    const val = parseAmount(m[1]);
+    if (!val || val > MAX_REASONABLE_TXN_INR) continue;
+    out.push({ val, raw: m[1], rest: s.slice(0, i) });
+  }
+  return out;
+}
+
+/** Running balance: full Indian grouping at end of row. */
+export function popBalanceFromEnd(s) {
+  let m = s.match(/(\d{1,3}(?:,\d{3})+\.\d{2})$/);
+  if (m) {
+    const val = parseAmount(m[1]);
+    if (val) return { val, raw: m[1], rest: s.slice(0, s.length - m[1].length) };
+  }
+  m = s.match(/(\d{1,9}\.\d{2})$/);
+  if (m) {
+    const val = parseAmount(m[1]);
+    if (val) return { val, raw: m[1], rest: s.slice(0, s.length - m[1].length) };
+  }
+  return null;
 }
 
 function collapseScbStatement(text) {
@@ -114,6 +179,8 @@ function tidyLabel(raw) {
     .replace(/\s+/g, ' ')
     .replace(/([a-z])([A-Z])/g, '$1 $2')
     .replace(/([A-Z]{2,})([A-Z][a-z])/g, '$1 $2')
+    .replace(/CENTREINDIA/i, 'CENTRE INDIA')
+    .replace(/LTDPUNE/i, 'LTD PUNE')
     .trim();
   if (s.length > 80) s = `${s.slice(0, 77)}…`;
   return s || undefined;

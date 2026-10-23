@@ -42,6 +42,13 @@ export function normalizeDate(raw) {
   return null;
 }
 
+/** Max storable txn amount (matches NUMERIC(14,2) and sanity for personal accounts). */
+export const MAX_IMPORT_TXN_INR = 99_999_999_999.99;
+
+export function isPlausibleTxnAmount(amount) {
+  return typeof amount === 'number' && Number.isFinite(amount) && amount > 0 && amount <= MAX_IMPORT_TXN_INR;
+}
+
 export function parseAmount(raw) {
   if (raw == null) return null;
   const s = String(raw).replace(/[,₹\s]/g, '').replace(/[^\d.-]/g, '');

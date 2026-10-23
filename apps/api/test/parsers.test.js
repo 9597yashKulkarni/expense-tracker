@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { parseEmailAlerts } from '../src/services/parsers/emailParser.js';
 import { parsePdfText } from '../src/services/parsers/pdfParser.js';
+import { extractTxnAndBalance } from '../src/services/parsers/scbParser.js';
 import { normalizeDate, parseAmount, rowsFromTable } from '../src/services/parsers/rowUtils.js';
 
 test('normalizeDate handles DD/MM/YYYY and ISO', () => {
@@ -53,6 +54,22 @@ Account Statement
 
 test('normalizeDate parses DD Mon YYYY', () => {
   assert.equal(normalizeDate('02 Jun 2026'), '2026-06-02');
+});
+
+test('extractTxnAndBalance handles glued SCBL prefix', () => {
+  const r = extractTxnAndBalance('NACH DR IW:SCBL003600120,550.00244,289.47', 264839.47);
+  assert.equal(r.amount, 20550);
+  assert.equal(r.balance, 244289.47);
+});
+
+test('extractTxnAndBalance handles card purchase and ATM', () => {
+  const purchase = extractTxnAndBalance(
+    'PURCHASE RELIANCE RETAIL LTDPUNE6160216869829,066.88223,502.59',
+    232819.47,
+  );
+  assert.equal(purchase.amount, 9066.88);
+  const atm = extractTxnAndBalance('ATM WITHDRAWAL32562,500.00221,002.59', 223502.59);
+  assert.equal(atm.amount, 2500);
 });
 
 test('parsePdfText Axis generic lines', () => {

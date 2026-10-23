@@ -1,6 +1,7 @@
 import { query } from '../db.js';
 import { fingerprintFromRow } from './dedupe.js';
 import { insertTransaction } from './insertTransaction.js';
+import { isPlausibleTxnAmount } from './parsers/rowUtils.js';
 
 /**
  * Import normalized statement rows into an account.
@@ -32,9 +33,14 @@ export async function importStatementBatch({ userId, accountId, rows, incrementa
   let inserted = 0;
   let duplicates = 0;
   let needsReview = 0;
+  let rejected = 0;
   let lastFingerprint = watermark;
 
   for (const row of slice) {
+    if (!isPlausibleTxnAmount(row.amount)) {
+      rejected += 1;
+      continue;
+    }
     const result = await insertTransaction(userId, {
       accountId,
       bookedAt: row.bookedAt,
@@ -69,6 +75,7 @@ export async function importStatementBatch({ userId, accountId, rows, incrementa
   return {
     inserted,
     duplicates,
+    rejected,
     skippedBeforeWatermark: startIdx,
     needsReview,
     processed: slice.length,
