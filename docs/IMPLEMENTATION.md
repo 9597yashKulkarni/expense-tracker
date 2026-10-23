@@ -414,7 +414,7 @@ When **changing breakpoints or navigation**, update §5.3 and `breakpoints.dart`
 |---|----------|------------------|
 | 1 | Which banks to parse first (email/SMS)? | Owner’s personal banks |
 | 2 | Enforce max 6 household members? | Yes at Phase 3 |
-| 3 | Separate git repo vs monorepo folder? | Currently under `cursor-digest-dashboard/expense-tracker/` |
+| 3 | Separate git repo vs monorepo folder? | Resolved: standalone repo at `/Users/yashkul/expense-tracker` (history extracted from `cursor-digest-dashboard`); no remote configured yet |
 
 ### 9.1 Known issues / follow-ups
 

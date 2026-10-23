@@ -7,3 +7,8 @@ dist/
 apps/mobile/build/
 apps/mobile/.dart_tool/
 apps/mobile/.flutter-plugins-dependencies
+
+# Flutter / iOS
+apps/flutter/build/
+apps/flutter/.dart_tool/
+**/xcshareddata/swiftpm/
