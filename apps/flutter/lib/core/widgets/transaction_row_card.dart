@@ -110,7 +110,7 @@ class TransactionRowCard extends StatelessWidget {
                     IconButton(
                       visualDensity: VisualDensity.compact,
                       iconSize: 20,
-                      tooltip: 'Delete',
+                      tooltip: 'Remove this transaction',
                       onPressed: onDelete,
                       icon: Icon(Icons.delete_outline, color: Theme.of(context).colorScheme.outline),
                     ),

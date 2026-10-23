@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../layout/breakpoints.dart';
+import '../theme/spacing.dart';
 
 /// Consistent page title + optional subtitle + trailing actions.
 class PageHeader extends StatelessWidget {
@@ -29,7 +30,7 @@ class PageHeader extends StatelessWidget {
 
     if (wide && actions.isNotEmpty) {
       return Padding(
-        padding: const EdgeInsets.only(bottom: 16),
+        padding: const EdgeInsets.only(bottom: kSpaceBlock),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [

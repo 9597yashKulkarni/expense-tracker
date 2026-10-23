@@ -54,7 +54,11 @@ class _AccountsPageState extends State<AccountsPage> {
             title: 'Accounts',
             subtitle: 'Bank accounts and wallets you import statements into.',
             actions: [
-              FilledButton.icon(onPressed: _add, icon: const Icon(Icons.add, size: 18), label: const Text('Add account')),
+              FilledButton.icon(
+                onPressed: _add,
+                icon: const Icon(Icons.add, size: 18),
+                label: const Text('Create bank or wallet account'),
+              ),
             ],
           ),
           if (_loading) const LinearProgressIndicator(),

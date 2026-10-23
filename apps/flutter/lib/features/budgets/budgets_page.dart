@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import '../../core/api/api_client.dart';
 import '../../core/layout/breakpoints.dart';
+import '../../core/theme/spacing.dart';
 import '../../core/utils/format_inr.dart';
 import '../../core/widgets/empty_state.dart';
 import '../../core/widgets/month_chips.dart';
@@ -36,22 +37,6 @@ class _BudgetsPageState extends State<BudgetsPage> {
     _activeMonths = (dash['activeMonths'] as List?) ?? [];
     _budgets = await api.getList('/budgets?month=$_month');
     setState(() => _loading = false);
-  }
-
-  Future<void> _pickMonth() async {
-    final parts = _month.split('-');
-    final picked = await showDatePicker(
-      context: context,
-      initialDate: DateTime(int.parse(parts[0]), int.parse(parts[1])),
-      firstDate: DateTime(2020),
-      lastDate: DateTime(2030),
-    );
-    if (picked != null) {
-      setState(() {
-        _month = '${picked.year}-${picked.month.toString().padLeft(2, '0')}';
-      });
-      _load();
-    }
   }
 
   Future<void> _setBudget() async {
@@ -115,7 +100,11 @@ class _BudgetsPageState extends State<BudgetsPage> {
             title: 'Budgets',
             subtitle: 'Monthly spending limits by category. Match the month of your bank import.',
             actions: [
-              FilledButton.icon(onPressed: _setBudget, icon: const Icon(Icons.add, size: 18), label: const Text('Set budget')),
+              FilledButton.icon(
+                onPressed: _setBudget,
+                icon: const Icon(Icons.add, size: 18),
+                label: const Text('Set monthly spending limit'),
+              ),
             ],
           ),
           MonthChipBar(
@@ -125,9 +114,8 @@ class _BudgetsPageState extends State<BudgetsPage> {
               setState(() => _month = m);
               _load();
             },
-            onPickCustom: _pickMonth,
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: kSpaceSection),
           if (_loading) const LinearProgressIndicator(),
           if (!_loading && _budgets.isEmpty)
             const EmptyState(

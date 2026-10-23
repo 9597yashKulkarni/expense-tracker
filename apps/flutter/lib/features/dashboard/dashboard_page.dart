@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 
 import '../../core/api/api_client.dart';
 import '../../core/layout/breakpoints.dart';
+import '../../core/theme/spacing.dart';
 import '../../core/utils/format_inr.dart';
 import '../../core/widgets/month_chips.dart';
 import '../../core/widgets/page_header.dart';
@@ -43,20 +44,6 @@ class _DashboardPageState extends State<DashboardPage> {
     }
   }
 
-  Future<void> _pickMonth() async {
-    final parts = _month.split('-');
-    final picked = await showDatePicker(
-      context: context,
-      initialDate: DateTime(int.parse(parts[0]), int.parse(parts[1])),
-      firstDate: DateTime(2020),
-      lastDate: DateTime(2030),
-    );
-    if (picked != null) {
-      setState(() => _month = '${picked.year}-${picked.month.toString().padLeft(2, '0')}');
-      _load();
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     final tier = layoutTierOf(context);
@@ -70,10 +57,10 @@ class _DashboardPageState extends State<DashboardPage> {
             title: 'Overview',
             subtitle: 'Cashflow and categories for the month you select. Imported statements often sit in an earlier month.',
             actions: [
-              IconButton.filledTonal(
-                tooltip: 'Refresh',
+              OutlinedButton.icon(
                 onPressed: _loading ? null : _load,
-                icon: const Icon(Icons.refresh),
+                icon: const Icon(Icons.refresh, size: 18),
+                label: const Text('Reload overview'),
               ),
             ],
           ),
@@ -84,9 +71,8 @@ class _DashboardPageState extends State<DashboardPage> {
               setState(() => _month = m);
               _load();
             },
-            onPickCustom: _pickMonth,
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: kSpaceSection),
           if (_loading) const LinearProgressIndicator(),
           if (_error != null)
             Padding(
@@ -166,7 +152,7 @@ class _MonthActivityHint extends StatelessWidget {
             const SizedBox(height: 12),
             FilledButton(
               onPressed: () => onPickMonth(suggested),
-              child: Text('Switch to $suggestedLabel'),
+              child: Text('Show $suggestedLabel statement month'),
             ),
           ],
         ),
@@ -216,14 +202,14 @@ class _DashboardBody extends StatelessWidget {
     if (tier == LayoutTier.compact) {
       return Column(
         children: [
-          ...statCards.map((c) => Padding(padding: const EdgeInsets.only(bottom: 12), child: c)),
-          const SizedBox(height: 8),
+          ...statCards.map((c) => Padding(padding: const EdgeInsets.only(bottom: kSpaceTight), child: c)),
+          const SizedBox(height: kSpaceBlock),
           categoryPanel,
-          const SizedBox(height: 12),
+          const SizedBox(height: kSpaceSection),
           incomePanel,
-          const SizedBox(height: 12),
+          const SizedBox(height: kSpaceSection),
           alertsPanel,
-          const SizedBox(height: 8),
+          const SizedBox(height: kSpaceBlock),
         ],
       );
     }
@@ -240,16 +226,19 @@ class _DashboardBody extends StatelessWidget {
             childAspectRatio: 2.4,
             children: statCards,
           ),
-          const SizedBox(height: 20),
+          const SizedBox(height: kSpaceSection),
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Expanded(flex: 3, child: categoryPanel),
-              const SizedBox(width: 16),
-              Expanded(flex: 2, child: Column(children: [incomePanel, const SizedBox(height: 12), alertsPanel])),
+              const SizedBox(width: kSpaceBlock),
+              Expanded(
+                flex: 2,
+                child: Column(children: [incomePanel, const SizedBox(height: kSpaceSection), alertsPanel]),
+              ),
             ],
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: kSpaceBlock),
         ],
       );
     }
@@ -265,18 +254,18 @@ class _DashboardBody extends StatelessWidget {
           childAspectRatio: 2.0,
           children: statCards,
         ),
-        const SizedBox(height: 24),
+        const SizedBox(height: kSpaceSection),
         IntrinsicHeight(
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Expanded(flex: 2, child: categoryPanel),
-              const SizedBox(width: 20),
+              const SizedBox(width: kSpaceSection),
               Expanded(
                 child: Column(
                   children: [
                     incomePanel,
-                    const SizedBox(height: 20),
+                    const SizedBox(height: kSpaceSection),
                     alertsPanel,
                   ],
                 ),
@@ -284,7 +273,7 @@ class _DashboardBody extends StatelessWidget {
             ],
           ),
         ),
-        const SizedBox(height: 8),
+        const SizedBox(height: kSpaceBlock),
       ],
     );
   }
@@ -462,7 +451,7 @@ class _AlertsPanel extends StatelessWidget {
                 const SizedBox(height: 12),
                 FilledButton.tonal(
                   onPressed: () => context.push('/transactions'),
-                  child: const Text('Review transactions'),
+                  child: const Text('Open uncategorised transactions'),
                 ),
               ],
             ],

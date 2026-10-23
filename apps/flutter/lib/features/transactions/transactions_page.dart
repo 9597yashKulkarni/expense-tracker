@@ -4,11 +4,13 @@ import 'package:provider/provider.dart';
 
 import '../../core/api/api_client.dart';
 import '../../core/layout/breakpoints.dart';
+import '../../core/theme/spacing.dart';
 import '../../core/utils/display_text.dart';
 import '../../core/utils/format_inr.dart';
 import '../../core/widgets/empty_state.dart';
 import '../../core/widgets/month_chips.dart';
 import '../../core/widgets/page_header.dart';
+import '../../core/widgets/page_section.dart';
 import '../../core/widgets/transaction_row_card.dart';
 import 'transaction_labels.dart';
 
@@ -80,23 +82,6 @@ class _TransactionsPageState extends State<TransactionsPage> {
       }
     } finally {
       if (mounted) setState(() => _autoBusy = false);
-    }
-  }
-
-  Future<void> _pickMonth() async {
-    final parts = _month.split('-');
-    final picked = await showDatePicker(
-      context: context,
-      initialDate: DateTime(int.parse(parts[0]), int.parse(parts[1])),
-      firstDate: DateTime(2020),
-      lastDate: DateTime(2030),
-    );
-    if (picked != null) {
-      setState(() {
-        _month = '${picked.year}-${picked.month.toString().padLeft(2, '0')}';
-        _reviewOnly = false;
-      });
-      _load();
     }
   }
 
@@ -236,12 +221,12 @@ class _TransactionsPageState extends State<TransactionsPage> {
               OutlinedButton.icon(
                 onPressed: () => context.push('/import'),
                 icon: const Icon(Icons.upload_file, size: 18),
-                label: const Text('Import'),
+                label: const Text('Import bank statement'),
               ),
               FilledButton.icon(
                 onPressed: _addTransaction,
                 icon: const Icon(Icons.add, size: 18),
-                label: const Text('Add'),
+                label: const Text('Add transaction manually'),
               ),
             ],
           ),
@@ -262,15 +247,14 @@ class _TransactionsPageState extends State<TransactionsPage> {
                 setState(() => _month = m);
                 _load();
               },
-              onPickCustom: _pickMonth,
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: kSpaceSection),
           ],
           if (_reviewOnly)
             Padding(
-              padding: const EdgeInsets.only(bottom: 8),
+              padding: const EdgeInsets.only(bottom: kSpaceBlock),
               child: FilterChip(
-                label: const Text('Uncategorised only — tap to exit'),
+                label: const Text('Showing uncategorised only — tap to return to month view'),
                 selected: true,
                 onSelected: (_) {
                   setState(() => _reviewOnly = false);
@@ -291,12 +275,22 @@ class _TransactionsPageState extends State<TransactionsPage> {
                   : OutlinedButton.icon(
                       onPressed: () => context.push('/import'),
                       icon: const Icon(Icons.upload_file, size: 18),
-                      label: const Text('Import statement'),
+                      label: const Text('Go to bank file import'),
                     ),
             ),
-          if (!_loading && _items.isNotEmpty)
+          if (!_loading && _items.isNotEmpty) ...[
+            PageSection(
+              title: _reviewOnly
+                  ? 'Uncategorised transactions'
+                  : 'All transactions in ${MonthChipBar.formatMonthLabel(_month)}',
+              subtitle: _reviewOnly
+                  ? 'Tap a row to assign a budget category.'
+                  : 'Tap a row to change category or create a matching rule.',
+              bottomGap: kSpaceTight,
+            ),
             Expanded(
               child: ListView.builder(
+                padding: const EdgeInsets.only(bottom: 24),
                 itemCount: _items.length,
                 itemBuilder: (context, i) {
                   final t = _items[i] as Map<String, dynamic>;
@@ -308,6 +302,7 @@ class _TransactionsPageState extends State<TransactionsPage> {
                 },
               ),
             ),
+          ],
         ],
       ),
     );

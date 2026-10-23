@@ -88,7 +88,7 @@ class AdaptiveShell extends StatelessWidget {
           actions: [
             if (onSignOut != null)
               IconButton(
-                tooltip: 'Sign out',
+                tooltip: 'Sign out of your account',
                 onPressed: onSignOut,
                 icon: const Icon(Icons.logout),
               ),
@@ -165,7 +165,7 @@ class AdaptiveShell extends StatelessWidget {
                 : Padding(
                     padding: const EdgeInsets.only(bottom: 8),
                     child: IconButton(
-                      tooltip: 'Sign out',
+                      tooltip: 'Sign out of your account',
                       onPressed: onSignOut,
                       icon: const Icon(Icons.logout),
                     ),

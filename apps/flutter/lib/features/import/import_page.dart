@@ -7,6 +7,7 @@ import 'package:provider/provider.dart';
 
 import '../../core/api/api_client.dart';
 import '../../core/layout/breakpoints.dart';
+import '../../core/theme/spacing.dart';
 import '../../core/utils/csv_statement_parser.dart';
 import '../../core/utils/display_text.dart';
 import '../../core/utils/format_inr.dart';
@@ -207,18 +208,18 @@ class _ImportPageState extends State<ImportPage> with SingleTickerProviderStateM
         children: [
           const PageHeader(
             title: 'Import',
-            subtitle: 'Upload a bank PDF or spreadsheet, or paste a transaction alert email.',
+            subtitle: 'Bring transactions in from a bank file or an alert email. They appear under Transactions after import.',
           ),
           Card(
             child: TabBar(
               controller: _tabs,
               tabs: const [
-                Tab(text: 'Files', height: 48, icon: Icon(Icons.upload_file_outlined)),
-                Tab(text: 'Email', height: 48, icon: Icon(Icons.mail_outline)),
+                Tab(text: 'Bank file', height: 48, icon: Icon(Icons.upload_file_outlined)),
+                Tab(text: 'Email alert', height: 48, icon: Icon(Icons.mail_outline)),
               ],
             ),
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: kSpaceBlock),
           _accountPicker(),
           SwitchListTile(
             contentPadding: EdgeInsets.zero,
@@ -353,8 +354,14 @@ class _ImportPageState extends State<ImportPage> with SingleTickerProviderStateM
           spacing: 8,
           runSpacing: 8,
           children: [
-            OutlinedButton(onPressed: _busy ? null : () => _importEmail(dryRun: true), child: const Text('Preview')),
-            FilledButton(onPressed: _busy ? null : () => _importEmail(), child: const Text('Import email')),
+            OutlinedButton(
+              onPressed: _busy ? null : () => _importEmail(dryRun: true),
+              child: const Text('Preview parsed rows (no save)'),
+            ),
+            FilledButton(
+              onPressed: _busy ? null : () => _importEmail(),
+              child: const Text('Save email transactions'),
+            ),
           ],
         ),
         if (_inboundEmail != null) ...[
@@ -460,11 +467,11 @@ class _UploadDropCard extends StatelessWidget {
                   OutlinedButton.icon(
                     onPressed: busy ? null : onPick,
                     icon: const Icon(Icons.folder_open, size: 18),
-                    label: Text(fileName == null ? 'Browse…' : 'Change file'),
+                    label: Text(fileName == null ? 'Choose file on this device' : 'Pick a different file'),
                   ),
                   FilledButton(
                     onPressed: busy || fileName == null ? null : onImport,
-                    child: Text(busy ? 'Working…' : 'Import'),
+                    child: Text(busy ? 'Importing…' : 'Save transactions to account'),
                   ),
                 ],
               ),

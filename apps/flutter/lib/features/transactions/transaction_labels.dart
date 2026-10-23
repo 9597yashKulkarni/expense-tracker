@@ -19,7 +19,7 @@ class ReviewQueueBanner extends StatelessWidget {
   Widget build(BuildContext context) {
     if (count <= 0) return const SizedBox.shrink();
     return Card(
-      margin: const EdgeInsets.only(bottom: 12),
+      margin: const EdgeInsets.only(bottom: 20),
       color: Theme.of(context).colorScheme.surfaceContainerHighest.withValues(alpha: 0.5),
       child: Padding(
         padding: const EdgeInsets.all(16),
@@ -40,10 +40,13 @@ class ReviewQueueBanner extends StatelessWidget {
               spacing: 8,
               runSpacing: 8,
               children: [
-                FilledButton(onPressed: onShowQueue, child: const Text('Show list')),
+                FilledButton(
+                  onPressed: onShowQueue,
+                  child: const Text('Show uncategorised list'),
+                ),
                 OutlinedButton(
                   onPressed: busy ? null : onAutoCategorise,
-                  child: Text(busy ? 'Matching…' : 'Auto-match'),
+                  child: Text(busy ? 'Applying rules…' : 'Apply saved category rules'),
                 ),
               ],
             ),

@@ -51,7 +51,7 @@ class AdaptiveContent extends StatelessWidget {
       child: ConstrainedBox(
         constraints: BoxConstraints(maxWidth: maxW),
         child: Padding(
-          padding: padding ?? EdgeInsets.fromLTRB(horizontal, 16, horizontal, 32),
+          padding: padding ?? EdgeInsets.fromLTRB(horizontal, 20, horizontal, 40),
           child: child,
         ),
       ),

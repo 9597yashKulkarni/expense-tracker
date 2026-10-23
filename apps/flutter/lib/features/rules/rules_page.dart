@@ -3,6 +3,8 @@ import 'package:provider/provider.dart';
 
 import '../../core/api/api_client.dart';
 import '../../core/layout/breakpoints.dart';
+import '../../core/theme/spacing.dart';
+import '../../core/widgets/page_header.dart';
 
 class RulesPage extends StatefulWidget {
   const RulesPage({super.key});
@@ -135,22 +137,22 @@ class _RulesPageState extends State<RulesPage> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text('Category rules', style: Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w700)),
+          PageHeader(
+            title: 'Category rules',
+            subtitle: 'When payee text matches, transactions get the category you choose — useful after bank imports.',
+            actions: [
+              OutlinedButton(
+                onPressed: _loading ? null : _applyAll,
+                child: const Text('Re-run all rules on transactions'),
               ),
-              OutlinedButton(onPressed: _loading ? null : _applyAll, child: const Text('Apply all')),
-              const SizedBox(width: 8),
-              FilledButton.icon(onPressed: _addRule, icon: const Icon(Icons.add), label: const Text('Add rule')),
+              FilledButton.icon(
+                onPressed: _addRule,
+                icon: const Icon(Icons.add, size: 18),
+                label: const Text('Create new matching rule'),
+              ),
             ],
           ),
-          const SizedBox(height: 8),
-          Text(
-            'Rules auto-categorise imports and new transactions. You can also create a rule when fixing a transaction.',
-            style: Theme.of(context).textTheme.bodySmall,
-          ),
-          const SizedBox(height: 16),
+          const SizedBox(height: kSpaceBlock),
           if (_loading) const LinearProgressIndicator(),
           if (!_loading && _rules.isEmpty) const Card(child: Padding(padding: EdgeInsets.all(24), child: Text('No rules yet.'))),
           ..._rules.map((r) {
@@ -159,7 +161,11 @@ class _RulesPageState extends State<RulesPage> {
               child: ListTile(
                 title: Text('Payee contains "${m['matchValue']}"'),
                 subtitle: Text('→ ${m['categoryIcon'] ?? ''} ${m['categoryName']}'),
-                trailing: IconButton(icon: const Icon(Icons.delete_outline), onPressed: () => _deleteRule(m['id'] as String)),
+                trailing: IconButton(
+                  tooltip: 'Delete this rule',
+                  icon: const Icon(Icons.delete_outline),
+                  onPressed: () => _deleteRule(m['id'] as String),
+                ),
               ),
             );
           }),
