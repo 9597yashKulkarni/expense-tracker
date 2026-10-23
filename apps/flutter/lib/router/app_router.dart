@@ -1,0 +1,52 @@
+import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
+import 'package:provider/provider.dart';
+
+import '../core/auth/auth_state.dart';
+import '../core/layout/adaptive_shell.dart';
+import '../features/accounts/accounts_page.dart';
+import '../features/auth/login_page.dart';
+import '../features/auth/register_page.dart';
+import '../features/budgets/budgets_page.dart';
+import '../features/dashboard/dashboard_page.dart';
+import '../features/net_worth/net_worth_page.dart';
+import '../features/transactions/transactions_page.dart';
+
+GoRouter createRouter(AuthState auth) {
+  return GoRouter(
+    initialLocation: '/',
+    refreshListenable: auth,
+    redirect: (context, state) {
+      if (auth.loading) return null;
+      final onAuth = state.matchedLocation == '/login' || state.matchedLocation == '/register';
+      if (!auth.isAuthenticated && !onAuth) return '/login';
+      if (auth.isAuthenticated && onAuth) return '/';
+      return null;
+    },
+    routes: [
+      GoRoute(path: '/login', builder: (_, __) => const LoginPage()),
+      GoRoute(path: '/register', builder: (_, __) => const RegisterPage()),
+      ShellRoute(
+        builder: (context, state, child) {
+          final auth = context.read<AuthState>();
+          return AdaptiveShell(
+            displayName: auth.user?['displayName'] as String?,
+            onSignOut: () async {
+              await auth.logout();
+              if (context.mounted) context.go('/login');
+            },
+            child: child,
+          );
+        },
+        routes: [
+          GoRoute(path: '/', builder: (_, __) => const DashboardPage()),
+          GoRoute(path: '/transactions', builder: (_, __) => const TransactionsPage()),
+          GoRoute(path: '/accounts', builder: (_, __) => const AccountsPage()),
+          GoRoute(path: '/budgets', builder: (_, __) => const BudgetsPage()),
+          GoRoute(path: '/net-worth', builder: (_, __) => const NetWorthPage()),
+        ],
+      ),
+    ],
+    errorBuilder: (_, state) => Scaffold(body: Center(child: Text('Not found: ${state.uri}'))),
+  );
+}
