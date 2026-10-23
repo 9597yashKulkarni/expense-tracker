@@ -33,11 +33,21 @@ API: `http://localhost:4000` — health: `GET /health`
 
 ### 3. Flutter app
 
+Release web build served without caching (recommended; avoids stale-bundle problems):
+
 ```bash
 cd apps/flutter
 flutter pub get
-flutter run -d chrome \
-  --dart-define=API_BASE=http://localhost:4000
+flutter build web --release --pwa-strategy=none
+python3 tool/serve_web.py 8088
+```
+
+Then open <http://127.0.0.1:8088>. `serve_web.py` sends `Cache-Control: no-store`, so every reload shows the latest build; rebuild after each code change. The API address defaults to `http://localhost:4000`; override it at build time with `--dart-define=API_BASE=...`.
+
+For development with hot reload:
+
+```bash
+flutter run -d chrome --dart-define=API_BASE=http://localhost:4000
 ```
 
 For Android emulator against host machine API:
@@ -51,8 +61,8 @@ flutter run --dart-define=API_BASE=http://10.0.2.2:4000
 | Width | Layout |
 |-------|--------|
 | &lt; 840px | Bottom navigation, single-column pages |
-| 840–1199px | Icon rail + wider content (max ~960px) |
-| ≥ 1200px | **Extended side rail**, multi-column dashboard, content capped at **1280px** centered |
+| 840–1199px | Custom sidebar, icon-only (76px, tooltips) + wider content (max ~960px) |
+| ≥ 1200px | **Full custom sidebar** (248px: labels, user name, sign-out), multi-column dashboard, content capped at **1280px** centered |
 
 Web uses hover-friendly controls and selectable text; it is **not** a fixed mobile width scaled up.
 
@@ -61,6 +71,7 @@ Web uses hover-friendly controls and selectable text; it is **not** a fixed mobi
 - [x] Phase 0: Auth, accounts, transactions, budgets, net worth (manual)
 - [x] Email forward ingestion
 - [x] Statement upload (Excel/PDF)
+- [x] Year and all-time views (month / year / all-time overview, month-by-month trend, paginated transactions)
 - [ ] Android SMS
 - [ ] Household merged views
 

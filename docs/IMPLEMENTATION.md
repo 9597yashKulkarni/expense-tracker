@@ -1,7 +1,7 @@
 # Expense Tracker — Implementation Document
 
 > **Living document.** Update this file whenever requirements change or a phase ships.  
-> **Last updated:** 2026-10-24 (IST, pass 4 — SCB column parser, UI/UX overhaul, category drill-down)  
+> **Last updated:** 2026-10-24 (IST, pass 5 — year / all-time views, pagination, replace-import, direction-aware categorisation, known-issue fixes)  
 > **Branch reference:** `cursor/expense-tracker-2c67`  
 > **Companion doc:** [`CODE_WALKTHROUGH.md`](CODE_WALKTHROUGH.md) — file-by-file explanation of how the code works. Update it in the same change as this file.  
 > **Maintainers:** When you finish a feature, edit §5 (implemented), §6 (roadmap checkboxes), add a line to §10 (changelog), and update `CODE_WALKTHROUGH.md`.
@@ -141,7 +141,7 @@ expense-tracker/
 ├── apps/
 │   ├── api/
 │   │   ├── db/                    ← init.sql + numbered migrations 002–004
-│   │   ├── test/parsers.test.js
+│   │   ├── test/                  ← parsers.test.js, period.test.js (18 tests)
 │   │   └── src/
 │   │       ├── index.js, db.js, defaultCategories.js
 │   │       ├── middleware/auth.js
@@ -216,7 +216,7 @@ Food, Groceries, Transport, Rent, Utilities, Shopping, Health, Entertainment, Ed
 | GET | `/me` | Done | |
 | GET/POST | `/categories` | Done | |
 | GET/POST/PATCH | `/accounts` | Done | |
-| GET/POST | `/transactions` | Done | GET filters: `?month=YYYY-MM`, `?needsReview=true`, `?categoryId=<uuid>` (combinable); max 500 rows, newest first |
+| GET/POST | `/transactions` | Done | GET filters (combinable): `period=month\|year\|all` with `month=YYYY-MM` / `year=YYYY` (no period params = all dates), `needsReview=true`, `categoryId=<uuid>`. Paginated: `limit` (default 200, max 500) and `offset`; the full match count is returned in the `X-Total-Count` response header (exposed through CORS). Newest first. POST validates the category kind against the direction (debit needs an expense category, credit an income category) and returns 400 otherwise |
 | GET | `/transactions/review-count` | Done | |
 | PATCH | `/transactions/:id` | Done | Edit fields + re-run rules |
 | DELETE | `/transactions/:id` | Done | |
@@ -227,15 +227,19 @@ Food, Groceries, Transport, Rent, Utilities, Shopping, Health, Entertainment, Ed
 | POST | `/imports/email` | Done | Paste / test; `dryRun` preview |
 | POST | `/webhooks/inbound-email` | Done | Mail forwarder webhook (`INBOUND_EMAIL_WEBHOOK_SECRET`) |
 | POST | `/imports/statement` | Done | JSON rows; incremental fingerprint |
-| POST | `/imports/statement/excel` | Done | Multipart `.xlsx` |
-| POST | `/imports/statement/pdf` | Done | Multipart PDF; Standard Chartered (header-driven columns), HDFC/ICICI/SBI/Axis heuristics, generic fallback. `dryRun=true` returns first 15 parsed rows without saving |
-| POST | `/category-rules/apply-all` | Done | Re-run rules + built-in heuristics on uncategorized / needs_review; now passes each row's `direction` so credits (salary) resolve to income categories |
+| POST | `/imports/statement/excel` | Done | Multipart `.xlsx`. Optional `replace=true` (see PDF row) |
+| POST | `/imports/statement/pdf` | Done | Multipart PDF; Standard Chartered (header-driven columns), HDFC/ICICI/SBI/Axis heuristics, generic fallback. `dryRun=true` returns first 15 parsed rows without saving. `replace=true` deletes the account's earlier `source='statement'` rows between the file's first and last date before importing (categories carried over by date, direction and payee); the response then includes `replaced` (rows deleted). Same option on `/imports/statement/excel` |
+| POST | `/category-rules/apply-all` | Done | Re-run rules + built-in heuristics on uncategorized / needs_review; passes each row's `direction`. Rules and heuristics only match categories whose kind fits the direction (credits resolve to income categories, debits to expense categories) |
 | GET/PUT | `/budgets` | Done | Spent + alert level in GET |
-| GET | `/dashboard/summary` | Done | `?month=YYYY-MM`. Returns expenses, income, net, `spendByCategory[]` and `incomeByCategory[]` (each with `categoryId`), `transactionCount`, `activeMonths[]`, NW assets − liabilities, review count, budget alert count |
+| GET | `/dashboard/summary` | Done | `?period=month\|year\|all` with `month=YYYY-MM` / `year=YYYY` (default: the current month). Returns `period`, `month`, `year`, `rangeStart`, `rangeEnd` (end exclusive, null when unbounded), expenses, income, net, `spendByCategory[]` and `incomeByCategory[]` (each with `categoryId`), `transactionCount`, `activeMonths[]` (latest 12), `availableMonths[]` (every month with data, newest first, each `{ month, count }`), `availableYears[]`, `monthlyTrend[]` (per-month `{ month, count, income, expenses }`, oldest first; empty for `period=month`), NW assets − liabilities, review count, budget alert count (for the selected month, or the current month when the period is year/all) |
 | GET/POST | `/holdings` | Done | |
-| POST | `/holdings/snapshots` | Done | Balance snapshot for NW |
+| POST | `/holdings/snapshots` | Done | Balance snapshot for NW; verifies the account belongs to the caller (400 `Invalid account` otherwise) |
 
-**Migrations:** `apps/api/db/init.sql` (greenfield); existing DBs run `002_rules_import_review.sql`.
+**Period resolution** (`apps/api/src/services/period.js`): `resolvePeriod(query, { defaultKind })` turns `period` / `month` / `year` into a half-open range `{ kind, month, year, start, end }`; `periodClause(period, column, params)` appends `AND col >= $n::date AND col < $m::date` for the bounds that exist. Dashboard defaults to `month`; `/transactions` defaults to unbounded. Without an explicit `period`, a valid `month` implies month and a valid `year` implies year.
+
+**Import deduplication of identical rows:** within one file, identical rows (same date, amount, direction, payee) get an occurrence index (`withOccurrences` in `importBatch.js`); the dedupe key gets a `|#n` suffix only for n > 0, so keys of existing rows are unchanged and the incremental-import watermark uses the occurrence-aware fingerprint.
+
+**Migrations:** `apps/api/db/init.sql` (greenfield); existing DBs run `002_rules_import_review.sql`. No schema change in pass 5.
 
 **Not implemented:** household CRUD, invites, Android SMS, recurring detection, CAS/deep investment imports.
 
@@ -244,17 +248,17 @@ Food, Groceries, Transport, Rent, Utilities, Shopping, Health, Entertainment, Ed
 | Feature | Status | Notes |
 |---------|--------|-------|
 | Auth (login/register/logout) | Done | `shared_preferences` token |
-| Adaptive shell | Done | Bottom nav / rail / extended rail |
-| Dashboard (Overview) | Done | Month chips, 4 stat cards, spending + income breakdown, “Needs attention” sidebar; **category rows are tappable → filtered transactions** |
-| Month selection | Done | Chips for months that have data + year/month dialog (`month_picker.dart`). **No day-level date picker anywhere** |
-| Transactions | Done | Card list (`TransactionRowCard`); filters: month, uncategorised-only, category (from dashboard drill-down); assign category dialog with optional “remember as rule”; delete |
-| CSV / Excel / PDF import | Done | `/import` “Bank file” tab; drop-zone card, preview of first 5 rows, result summary |
+| Adaptive shell | Done | Bottom nav (compact) / custom `_SideNav` sidebar: icon-only 76px (medium), full 248px with avatar and sign-out (expanded) |
+| Dashboard (Overview) | Done | `PeriodBar` (Month / Year / All time), 4 stat cards, a “Month by month” trend panel (`_TrendPanel`, year and all-time only: green received / orange spent bars per month), spending + income breakdown, “Needs attention” sidebar; **category rows are tappable → filtered transactions for the whole selected period** |
+| Time range selection | Done | `Period` model (`core/models/period.dart`) + `PeriodBar` (`core/widgets/period_bar.dart`): Month / Year / All time segmented control, month chips (up to 8, plus “Choose another month…” dialog from `month_picker.dart`) or year chips, and a “Showing: …” line. Used by Dashboard and Transactions. Budgets still uses `MonthChipBar` (month only). The only date picker is in the manual-add dialog (below) |
+| Transactions | Done | Card list (`TransactionRowCard`); `PeriodBar`; filters: uncategorised-only (all dates, labelled as such), category (from dashboard drill-down, carries the whole period); pagination of 100 rows with a “Load more (N left)” button (`ApiClient.getListWithTotal`, reads `X-Total-Count`); assign category dialog (categories filtered by kind) with optional “remember as rule”; delete; manual add dialog with a date picker (`showDatePicker`) and a category list filtered by Expense / Income |
+| CSV / Excel / PDF import | Done | `/import` “Bank file” tab; drop-zone card, preview of first 5 rows, result summary. Switch “Replace my earlier import for these dates” (sends `replace=true` for PDF/Excel; disables “Skip duplicates” while on); result text reports `replaced` rows |
 | Email forward + paste | Done | `/import` “Email alert” tab; copy forward address |
-| Category rules | Done | `/rules` — list / create / delete / **Re-run all rules** (scope dialog) |
+| Category rules | Done | `/rules` (in the navigation) — list / create / delete / **Re-run all rules** (scope dialog) |
 | Accounts | Done | Grid columns by width; add dialog |
 | Budgets | Done | Month chips; progress + alerts; set monthly limit |
-| Net worth | Done | Manual holdings; dashboard NW incl. liabilities |
-| Design system | Done | `PageHeader`, `PageSection`, `EmptyState`, `MonthChipBar`, `CategoryBreakdownList`; spacing tokens in `core/theme/spacing.dart`. Action buttons use plain-language labels (see §5.5) |
+| Net worth | Done | Manual holdings; dashboard NW incl. liabilities. Page uses `PageHeader` / `EmptyState` and a list of holding tiles (no `DataTable`) |
+| Design system | Done | `PageHeader`, `PageSection`, `EmptyState`, `PeriodBar`, `MonthChipBar`, `CategoryBreakdownList`; spacing tokens in `core/theme/spacing.dart`. Action buttons use plain-language labels (see §5.5) |
 | Android SMS | Not started | |
 | iOS / web parity | Web + manual OK | |
 
@@ -265,15 +269,15 @@ Implemented in `apps/flutter/lib/core/layout/breakpoints.dart` and `adaptive_she
 | Tier | Width (px) | Navigation | Content max width |
 |------|------------|------------|-------------------|
 | Compact | ≤ 839 | Bottom `NavigationBar` | 600px centered |
-| Medium | 840–1199 | Icon-only custom side nav (76px, tooltips) | 960px |
-| Expanded | ≥ 1200 | Extended rail + sign-out footer | 1280px |
+| Medium | 840–1199 | Icon-only custom side nav (76px, tooltips, sign-out icon) | 960px |
+| Expanded | ≥ 1200 | Full custom sidebar (248px: logo, labelled items, avatar + name + sign-out footer) | 1280px |
 
 Additional UX:
 
 - Wide **login**: split hero + form.
 - **SelectionArea** on shell body (web copy/paste).
-- Transactions use a **card list on every tier** (the wide `DataTable` was removed — it wrapped text one letter per line). Holdings still use a `DataTable` on non-compact tiers.
-- Navigation: Dashboard, Transactions, **Import**, Accounts, Budgets, Net worth. Rail labels are hidden on the medium tier except the selected one to avoid vertical text wrap. `/rules` is reachable by route but not yet in the nav.
+- Transactions use a **card list on every tier** (the wide `DataTable` was removed — it wrapped text one letter per line). Holdings (net worth page) are a list of tiles on every tier.
+- Navigation (`shellDestinations`): Dashboard, Transactions, **Import**, Accounts, Budgets, **Rules**, Net worth. On medium and expanded widths the navigation is a custom `_SideNav` / `_NavItem` in `adaptive_shell.dart` (it replaced Flutter's `NavigationRail`, whose extended mode right-aligned labels away from the icons): 76px icon-only with tooltips on medium, 248px with left-aligned labels on expanded. Compact keeps the bottom `NavigationBar`.
 
 ### 5.4 Local run (verified approach)
 
@@ -282,6 +286,8 @@ Additional UX:
 3. `npm run dev:api` from `expense-tracker/`.
 4. `flutter run -d chrome --dart-define=API_BASE=http://localhost:4000`  
    Web server example: `--web-port=8088`.
+5. Reliable fresh web UI (no stale bundle): `cd apps/flutter && flutter build web --release --pwa-strategy=none && python3 tool/serve_web.py 8088`, then open `http://127.0.0.1:8088` (see `README.md`).
+6. API tests need Node 18+ (`node --test`): `cd apps/api && npm run test`.
 
 ### 5.5 UX conventions
 
@@ -290,10 +296,11 @@ These conventions apply to every Flutter screen. New screens should follow them.
 | Convention | Rule | Where it lives |
 |------------|------|----------------|
 | Plain-language action labels | Buttons say what will happen, not a generic verb. Examples in use: "Import bank statement", "Add transaction manually", "Apply saved category rules", "Show uncategorised list", "Reload overview", "Set monthly spending limit", "Create bank or wallet account", "Re-run all rules on transactions", "Save transactions to account", "Choose file on this device" | `transactions_page.dart`, `transaction_labels.dart`, `dashboard_page.dart`, `budgets_page.dart`, `accounts_page.dart`, `rules_page.dart`, `import_page.dart` |
-| Month-only selection | Overview, budgets and transactions work on a whole calendar month (`YYYY-MM`). There is no day-level date picker anywhere. `MonthChipBar` shows chips for months that have data plus a "Choose another month…" chip that opens a year dropdown + 12-month grid dialog | `core/widgets/month_chips.dart`, `core/widgets/month_picker.dart` |
+| Time range control | Overview and Transactions share `PeriodBar`: a "Time range" segmented control (Month / Year / All time), month chips (months that have data, plus "Choose another month…" opening a year dropdown + 12-month grid dialog) or year chips, and a "Showing: …" line (e.g. "Oct 2026 (whole month)", "Jan–Dec 2026", "All time (till date)"). Switching kind keeps the context (month → its year; year → latest month with data, or the current month for the current year). The period is a `Period` value (`core/models/period.dart`) that serialises to `period=…&month=…\|year=…` query parameters and is passed through the category drill-down. Budgets stay month-only (`MonthChipBar`). Ranges are always whole months/years; the one day-level picker is the date field in the manual add-transaction dialog | `core/widgets/period_bar.dart`, `core/models/period.dart`, `core/widgets/month_chips.dart`, `core/widgets/month_picker.dart` |
 | Spacing tokens | `kSpaceSection = 28` (between major blocks), `kSpaceBlock = 20` (after the page title block / between related groups), `kSpaceTight = 12` (inside cards, label-to-control). A fourth token `kSpaceListTop = 16` also exists | `core/theme/spacing.dart` |
-| Page header | Dashboard, Transactions, Import, Accounts, Budgets and Rules start with `PageHeader` (title, optional subtitle, trailing actions). Net worth and the login/register screens do **not** use it yet (see §9.1) | `core/widgets/page_header.dart` |
-| Category drill-down | Category rows in "Spending by category" and "Income by category" are tappable and navigate to `/transactions?month=<YYYY-MM>&categoryId=<uuid>&categoryName=<name>`. The transactions page shows a "Category: … — tap to show all" chip to clear the filter | `dashboard_page.dart`, `category_breakdown_list.dart`, `app_router.dart`, `transactions_page.dart` |
+| Page header | Dashboard, Transactions, Import, Accounts, Budgets, Rules and Net worth start with `PageHeader` (title, optional subtitle, trailing actions). The login/register screens do not use it | `core/widgets/page_header.dart` |
+| Category drill-down | Category rows in "Spending by category" and "Income by category" are tappable and navigate to `/transactions?period=…&month=<YYYY-MM>|year=<YYYY>&categoryId=<uuid>&categoryName=<name>` (the whole selected period; `period=all` for all time). The transactions page shows a "Category: … — tap to show all" chip to clear the filter | `dashboard_page.dart`, `category_breakdown_list.dart`, `app_router.dart`, `transactions_page.dart` |
+| Pagination | Transaction lists load 100 rows at a time and show "Showing N of TOTAL" with a "Load more (N left)" button | `transactions_page.dart`, `api_client.dart` |
 | Cards, not wide tables | Transactions render as `TransactionRowCard` list items on every width tier | `core/widgets/transaction_row_card.dart` |
 
 ---
@@ -336,11 +343,13 @@ Use checkboxes here; mirror status in §5 when completing work.
 ### Phase 1.5 — UX pass
 
 - [x] UI/UX overhaul (`PageHeader`, `MonthChipBar`, `TransactionRowCard` card list, `EmptyState`, theme)
-- [x] Month-only picker (no day calendar)
+- [x] Month-only picker for ranges (no day-range calendar; superseded for Overview/Transactions by the period bar below)
+- [x] Year and all-time views (`period=month|year|all` on dashboard and transactions, `PeriodBar`, month-by-month trend, pagination with `X-Total-Count`)
+- [x] Replace-import option (`replace=true`) to correct rows imported by an older parser
 - [x] Descriptive, plain-language action labels
 - [x] Category drill-down from dashboard to filtered transactions (`categoryId` filter)
 - [x] Import in main navigation
-- [ ] Add `/rules` to navigation
+- [x] Add `/rules` to navigation
 - [ ] One-off re-parse job that rebuilds rows from stored `transactions.raw_text` (so rows from an older parser can be corrected without deleting)
 
 ### Phase 2 — Android SMS
@@ -420,20 +429,20 @@ When **changing breakpoints or navigation**, update §5.3 and `breakpoints.dart`
 
 | # | Item | Detail |
 |---|------|--------|
-| 1 | Rows from an older parser may be wrong | Earlier SCB parser versions could import wrong amounts. `dedupe_key` includes the amount (see §4.1), so re-importing the same PDF with the fixed parser inserts the corrected row as a new row instead of replacing the bad one. Delete the bad rows manually first. A re-parse job from `raw_text` is on the roadmap (Phase 1.5) |
-| 2 | Transactions list capped at 500 rows | `GET /transactions` ends with `LIMIT 500`; there is no pagination. The uncategorised-only view ignores the month filter, so it can also hit the cap |
-| 3 | SCB parser needs the table header and a balance chain | `scbParser.js` returns nothing unless the text contains the `Deposit Withdrawal Balance` / `Description Cheque` header. Amounts are validated against the running balance, so a row whose balance column cannot be read, or whose balance delta matches no candidate within 3.5%, is skipped. Other bank formats are heuristic only |
+| 1 | ~~Rows from an older parser may be wrong~~ **Fixed (2026-10-24)** | Import page option “Replace my earlier import for these dates” (`replace=true` on `/imports/statement/pdf` and `/excel`) calls `removeEarlierStatementRows` in `importBatch.js`: it deletes that account's `source = 'statement'` rows between the file's first and last date and carries categories over by `date\|direction\|payee`; the response has `replaced`. Rows from other sources (manual, email) are untouched. The `raw_text` re-parse job (Phase 1.5) is still an optional nice-to-have |
+| 2 | ~~Transactions list capped at 500 rows~~ **Fixed (2026-10-24)** | `GET /transactions` paginates (`limit` default 200, max 500, `offset`) and returns `X-Total-Count`; the Flutter list loads 100 at a time with “Load more”. The uncategorised-only view intentionally still ignores the time range (it now says “all dates”) |
+| 3 | SCB parser needs the table header and a balance chain — **open by design** | `scbParser.js` returns nothing unless the text contains the `Deposit Withdrawal Balance` / `Description Cheque` header, so other layouts fall through to the other parsers. Amounts are validated against the running balance; since #14 a row whose amount fits no candidate falls back to the balance movement instead of being skipped (only a row whose balance cannot be read is skipped). Other bank formats are heuristic only |
 | 4 | `apply-all` direction bug (fixed) | `POST /category-rules/apply-all` did not select `direction`, so credits were treated as debits and the salary heuristic (credit only) never ran. Fixed in `categoryRules.js` |
-| 5 | `/rules` not in navigation | Reachable only by URL. Add a destination to `shellDestinations` in `adaptive_shell.dart` |
-| 6 | Flutter lint infos | `flutter analyze` reports 23 infos and no errors: 12 are the deprecated `value` parameter on `DropdownButtonFormField` (use `initialValue`), 8 are `unnecessary_underscores` in `app_router.dart`, and 3 are other style lints |
-| 7 | Manual transaction date is always today | `_AddTransactionDialog` in `transactions_page.dart` keeps `_date = DateTime.now()` and has no date field (consistent with month-only UX, but backdated manual entries are not possible from the UI) |
-| 8 | Manual create does not validate category kind | `POST /transactions` accepts any of the user's category ids; only `PATCH /transactions/:id` and `PATCH /transactions/:id/category` call `assertCategoryMatchesDirection`. The add dialog lists all categories |
-| 9 | Import result text is stale | `import_page.dart` result card tells users to "tap Auto-match"; the button is now "Apply saved category rules" |
-| 10 | Net worth page not on the design system | `net_worth_page.dart` has its own heading instead of `PageHeader` and still uses `DataTable` on wide tiers |
-| 11 | Rules and heuristics are not direction-aware (except salary) | `resolveFromRules` ignores direction, and in `categoryHeuristics.js` only the `salary` entry is restricted to credits. A credit whose text matches e.g. `upi/` can be assigned the expense category `transfer`; it then appears in neither dashboard breakdown (spend needs `direction = 'debit'`, income needs an income category) |
-| 12 | `POST /holdings/snapshots` has no account ownership check | `holdings.js` inserts the supplied `accountId` without verifying it belongs to the caller (holdings POST does verify). There is no Flutter UI for snapshots |
-| 13 | Identical same-day lookalikes collapse | The dedupe key is user, account, date, amount, direction and `externalRef` or payee. No parser sets `externalRef`, so two real transactions with the same date, amount, direction and payee are treated as one |
-| 14 | SCB parser cascade and long payees | A row whose amount fits no balance candidate is skipped without advancing the running balance, so following rows can be dropped too. Payee shortening is anchored (`^NACH DR`), so narrations that start with a long reference keep the raw text as payee |
+| 5 | ~~`/rules` not in navigation~~ **Fixed (2026-10-24)** | “Rules” added to `shellDestinations` in `adaptive_shell.dart` |
+| 6 | ~~Flutter lint infos~~ **Fixed (2026-10-24)** | `flutter analyze` reports no issues. `DropdownButtonFormField` uses `initialValue` (with a `ValueKey` where the value is driven from outside, e.g. the add-transaction category and the import account pickers), and the router uses `(_, _)` |
+| 7 | ~~Manual transaction date is always today~~ **Fixed (2026-10-24)** | The add-transaction dialog has a date picker (“Date: … (tap to change)”, `showDatePicker`, from 2000 to tomorrow) |
+| 8 | ~~Manual create does not validate category kind~~ **Fixed (2026-10-24)** | `POST /transactions` calls `assertCategoryMatchesDirection` (400 on mismatch) and the dialog lists only Expense or Income categories according to the selected type |
+| 9 | ~~Import result text is stale~~ **Fixed (2026-10-24)** | `import_page.dart` now points to “Apply saved category rules” |
+| 10 | ~~Net worth page not on the design system~~ **Fixed (2026-10-24)** | `net_worth_page.dart` uses `PageHeader` and `EmptyState`, and a list of `_HoldingTile`s instead of a `DataTable` |
+| 11 | ~~Rules and heuristics are not direction-aware~~ **Fixed (2026-10-24)** | `resolveFromRules` joins `categories` and only considers rules whose category kind matches the direction (`categoryKindForDirection`); the heuristics lookup also filters by kind. A credit that matches nothing goes to the review queue instead of getting an expense category |
+| 12 | ~~`POST /holdings/snapshots` has no account ownership check~~ **Fixed (2026-10-24)** | `holdings.js` verifies the account belongs to the caller (400 `Invalid account`). There is still no Flutter UI for snapshots |
+| 13 | ~~Identical same-day lookalikes collapse~~ **Fixed (2026-10-24)** | `withOccurrences` in `importBatch.js` gives identical rows within one file an occurrence index; the dedupe key adds a `\|#n` suffix only for n > 0 (existing keys unchanged), and the watermark uses the occurrence-aware fingerprint. Limit: identical rows that arrive in *separate* imports (e.g. two separate email alerts or manual entries) still share a key and the later one is dropped |
+| 14 | ~~SCB parser cascade and long payees~~ **Fixed (2026-10-24)** | `extractFromBalanceMovement` uses `\|balance − previous balance\|` as the amount when no candidate matches; an unreadable or implausible row now resets/advances the running balance so neighbours are not dropped; `shortenPayee` patterns for `ATM WITHDRAWAL` and `NACH DR` are no longer anchored to `^`, and a leading reference of 12+ upper-case/digit characters is stripped from the fallback payee |
 
 ---
 
@@ -454,6 +463,8 @@ When **changing breakpoints or navigation**, update §5.3 and `breakpoints.dart`
 | 2026-10-24 | Fix: `POST /category-rules/apply-all` now selects and passes `direction`, so credits resolve to income categories (salary heuristic). |
 | 2026-10-24 | Dev tooling: `apps/flutter/tool/serve_web.py` serves a release web build with caching disabled (avoids the stale `main.dart.js` problem); dashboard sidebar compile error fixed. |
 | 2026-10-24 | Docs: added `CODE_WALKTHROUGH.md`; IMPLEMENTATION.md brought up to date (pass 4), UX conventions (§5.5), Phase 1.5 roadmap, known issues (§9.1). |
+| 2026-10-24 | Custom `_SideNav` / `_NavItem` replaces `NavigationRail`; repo is now standalone at `/Users/yashkul/expense-tracker` (history extracted from `cursor-digest-dashboard`, no remote configured yet). |
+| 2026-10-24 | Pass 5: **year and all-time views** (`period=month\|year\|all` on `GET /dashboard/summary` and `GET /transactions`, new `services/period.js`; `Period` model, `PeriodBar`, “Month by month” trend panel); `/transactions` pagination (`limit`/`offset`, `X-Total-Count`) with “Load more”; replace-import option (`replace=true`); direction-aware rules and heuristics; occurrence-aware dedupe for identical rows in one file; SCB balance-movement fallback and payee shortening fixes; `POST /transactions` kind validation; holdings snapshot ownership check; manual-add date picker; Rules in the nav; net worth page on the design system; `flutter analyze` clean. Known issues #1, #2, #5–#14 resolved (§9.1). API tests: 18 passing (`period.test.js`, extra SCB tests). |
 
 ---
 
@@ -524,6 +535,37 @@ date,amount,direction,payee,note
 2026-10-02,85000,credit,Employer,Salary
 ```
 
+### Period views (dashboard and transactions)
+
+```http
+GET /dashboard/summary?period=year&year=2026
+GET /dashboard/summary?period=all
+GET /dashboard/summary?period=month&month=2026-10
+Authorization: Bearer <token>
+```
+
+Response fields that depend on the period: `period`, `month`, `year`, `rangeStart`, `rangeEnd` (exclusive; `null` for `all`), `availableMonths[]`, `availableYears[]`, and `monthlyTrend[]` (`{ month, count, income, expenses }` per month, oldest first; empty for `period=month`).
+
+```http
+GET /transactions?period=year&year=2026&limit=100&offset=0
+GET /transactions?period=month&month=2026-10&categoryId=<uuid>
+Authorization: Bearer <token>
+```
+
+The response body is the transaction array; the total number of matching rows is in the `X-Total-Count` header. Without period parameters all dates are returned.
+
+### Replace an earlier statement import
+
+```http
+POST /imports/statement/pdf
+Authorization: Bearer <token>
+Content-Type: multipart/form-data
+
+file=<statement.pdf>  accountId=<uuid>  replace=true
+```
+
+Response includes `replaced` (earlier statement rows deleted in the file's date range) next to `inserted`, `duplicates`, `rejected`.
+
 ### Inbound email webhook (mail forwarder)
 
 ```http
@@ -553,6 +595,12 @@ Env: `INBOUND_EMAIL_DOMAIN`, `INBOUND_EMAIL_WEBHOOK_SECRET`.
 | Quick start | `README.md` |
 | Inbound email | `docs/INBOUND_EMAIL_SETUP.md` |
 | Parser tests | `apps/api/test/parsers.test.js` |
+| Period / dedupe tests | `apps/api/test/period.test.js` |
+| Period resolution (API) | `apps/api/src/services/period.js` |
+| Replace-import and occurrence dedupe | `apps/api/src/services/importBatch.js`, `apps/api/src/services/dedupe.js` |
+| Period model (Flutter) | `apps/flutter/lib/core/models/period.dart` |
+| Period bar widget | `apps/flutter/lib/core/widgets/period_bar.dart` |
+| Custom side navigation | `apps/flutter/lib/core/layout/adaptive_shell.dart` (`_SideNav`, `_NavItem`) |
 | Code walkthrough | `docs/CODE_WALKTHROUGH.md` |
 | Standard Chartered PDF parser | `apps/api/src/services/parsers/scbParser.js` |
 | Shared Flutter widgets | `apps/flutter/lib/core/widgets/` |

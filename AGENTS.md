@@ -31,7 +31,7 @@ cd apps/flutter
 flutter build web --release --pwa-strategy=none
 python3 tool/serve_web.py 8088        # open http://127.0.0.1:8088
 
-# Tests
+# Tests (needs Node 18+; the default shell node may be v14 - use the nvm v22 one)
 cd apps/api && npm run test           # node --test, no DB needed
 cd apps/flutter && flutter analyze lib && flutter test
 ```
