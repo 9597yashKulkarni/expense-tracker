@@ -42,7 +42,19 @@ GoRouter createRouter(AuthState auth) {
         },
         routes: [
           GoRoute(path: '/', builder: (_, __) => const DashboardPage()),
-          GoRoute(path: '/transactions', builder: (_, __) => const TransactionsPage()),
+          GoRoute(
+            path: '/transactions',
+            builder: (context, state) {
+              final q = state.uri.queryParameters;
+              return TransactionsPage(
+                key: ValueKey(state.uri.toString()),
+                initialMonth: q['month'],
+                initialCategoryId: q['categoryId'],
+                initialCategoryName: q['categoryName'],
+                initialReviewOnly: q['needsReview'] == 'true',
+              );
+            },
+          ),
           GoRoute(path: '/accounts', builder: (_, __) => const AccountsPage()),
           GoRoute(path: '/budgets', builder: (_, __) => const BudgetsPage()),
           GoRoute(path: '/net-worth', builder: (_, __) => const NetWorthPage()),

@@ -36,6 +36,19 @@ test('rowsFromTable maps header row', () => {
   assert.equal(rows[0].amount, 500);
 });
 
+test('rowsFromTable maps Deposit and Withdrawal columns', () => {
+  const rows = rowsFromTable([
+    ['Date', 'Description', 'Deposit', 'Withdrawal', 'Balance'],
+    ['01/10/2026', 'Salary', '85000', '', '85000'],
+    ['02/10/2026', 'Rent', '', '15000', '70000'],
+  ]);
+  assert.equal(rows.length, 2);
+  assert.equal(rows[0].direction, 'credit');
+  assert.equal(rows[0].amount, 85000);
+  assert.equal(rows[1].direction, 'debit');
+  assert.equal(rows[1].amount, 15000);
+});
+
 test('parsePdfText SBI Dr/Cr lines', () => {
   const sample = `
 State Bank of India

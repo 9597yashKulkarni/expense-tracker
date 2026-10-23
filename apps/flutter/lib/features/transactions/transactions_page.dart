@@ -15,15 +15,28 @@ import '../../core/widgets/transaction_row_card.dart';
 import 'transaction_labels.dart';
 
 class TransactionsPage extends StatefulWidget {
-  const TransactionsPage({super.key});
+  const TransactionsPage({
+    super.key,
+    this.initialMonth,
+    this.initialCategoryId,
+    this.initialCategoryName,
+    this.initialReviewOnly = false,
+  });
+
+  final String? initialMonth;
+  final String? initialCategoryId;
+  final String? initialCategoryName;
+  final bool initialReviewOnly;
 
   @override
   State<TransactionsPage> createState() => _TransactionsPageState();
 }
 
 class _TransactionsPageState extends State<TransactionsPage> {
-  String _month = currentMonthKey();
-  bool _reviewOnly = false;
+  late String _month;
+  late bool _reviewOnly;
+  String? _categoryId;
+  String? _categoryName;
   List<dynamic> _items = [];
   List<dynamic> _accounts = [];
   List<dynamic> _categories = [];
@@ -35,13 +48,17 @@ class _TransactionsPageState extends State<TransactionsPage> {
   @override
   void initState() {
     super.initState();
+    _month = widget.initialMonth ?? currentMonthKey();
+    _reviewOnly = widget.initialReviewOnly;
+    _categoryId = widget.initialCategoryId;
+    _categoryName = widget.initialCategoryName;
     _load();
   }
 
   Future<void> _load() async {
     setState(() => _loading = true);
     final api = context.read<ApiClient>();
-    final txnPath = _reviewOnly ? '/transactions?needsReview=true' : '/transactions?month=$_month';
+    final txnPath = _buildTxnQueryPath();
     final results = await Future.wait([
       api.getList(txnPath),
       api.getList('/accounts'),
@@ -58,6 +75,22 @@ class _TransactionsPageState extends State<TransactionsPage> {
       _activeMonths = (dash['activeMonths'] as List?) ?? [];
       _loading = false;
     });
+  }
+
+  String _buildTxnQueryPath() {
+    if (_reviewOnly) return '/transactions?needsReview=true';
+    final q = <String, String>{'month': _month};
+    if (_categoryId != null) q['categoryId'] = _categoryId!;
+    final query = q.entries.map((e) => '${e.key}=${Uri.encodeComponent(e.value)}').join('&');
+    return '/transactions?$query';
+  }
+
+  void _clearCategoryFilter() {
+    setState(() {
+      _categoryId = null;
+      _categoryName = null;
+    });
+    _load();
   }
 
   Future<void> _autoCategorise() async {
@@ -239,6 +272,16 @@ class _TransactionsPageState extends State<TransactionsPage> {
             },
             onAutoCategorise: _autoCategorise,
           ),
+          if (_categoryId != null && _categoryName != null && !_reviewOnly)
+            Padding(
+              padding: const EdgeInsets.only(bottom: kSpaceTight),
+              child: FilterChip(
+                avatar: const Icon(Icons.category_outlined, size: 18),
+                label: Text('Category: $_categoryName — tap to show all'),
+                selected: true,
+                onSelected: (_) => _clearCategoryFilter(),
+              ),
+            ),
           if (!_reviewOnly) ...[
             MonthChipBar(
               selectedMonth: _month,
@@ -282,7 +325,9 @@ class _TransactionsPageState extends State<TransactionsPage> {
             PageSection(
               title: _reviewOnly
                   ? 'Uncategorised transactions'
-                  : 'All transactions in ${MonthChipBar.formatMonthLabel(_month)}',
+                  : _categoryName != null
+                      ? '${_categoryName!} · ${MonthChipBar.formatMonthLabel(_month)}'
+                      : 'All transactions in ${MonthChipBar.formatMonthLabel(_month)}',
               subtitle: _reviewOnly
                   ? 'Tap a row to assign a budget category.'
                   : 'Tap a row to change category or create a matching rule.',

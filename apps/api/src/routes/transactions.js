@@ -46,6 +46,12 @@ router.get('/', requireAuth, async (req, res) => {
     params.push(`${month}-01`);
     paramIdx += 1;
   }
+  const categoryId = req.query.categoryId;
+  if (categoryId && /^[0-9a-f-]{36}$/i.test(String(categoryId))) {
+    sql += ` AND t.category_id = $${paramIdx}`;
+    params.push(String(categoryId));
+    paramIdx += 1;
+  }
   sql += ' ORDER BY t.booked_at DESC, t.created_at DESC LIMIT 500';
   const result = await query(sql, params);
   res.json(result.rows.map(mapTxn));
