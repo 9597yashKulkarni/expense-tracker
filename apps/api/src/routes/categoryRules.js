@@ -64,7 +64,7 @@ router.post('/', requireAuth, async (req, res) => {
 router.post('/apply-all', requireAuth, async (req, res) => {
   const onlyUncategorized = req.body.onlyUncategorized !== false;
   const result = await query(
-    `SELECT id, category_id, payee, note, raw_text
+    `SELECT id, category_id, direction, payee, note, raw_text
      FROM transactions
      WHERE user_id = $1
      ${onlyUncategorized ? 'AND (category_id IS NULL OR needs_review = true)' : ''}`,

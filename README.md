@@ -8,6 +8,8 @@ Personal and household expense tracking (India / INR): categories, budgets, net 
 
 **Implementation doc (requirements, architecture, status, changelog):** [`docs/IMPLEMENTATION.md`](docs/IMPLEMENTATION.md) — update this as features ship.
 
+**Code walkthrough (how the code works, file by file):** [`docs/CODE_WALKTHROUGH.md`](docs/CODE_WALKTHROUGH.md) — update it in the same change as any code change.
+
 ## Quick start
 
 ### 1. Database
@@ -57,8 +59,8 @@ Web uses hover-friendly controls and selectable text; it is **not** a fixed mobi
 ## Roadmap
 
 - [x] Phase 0: Auth, accounts, transactions, budgets, net worth (manual)
-- [ ] Email forward ingestion
-- [ ] Statement upload (Excel/PDF)
+- [x] Email forward ingestion
+- [x] Statement upload (Excel/PDF)
 - [ ] Android SMS
 - [ ] Household merged views
 
