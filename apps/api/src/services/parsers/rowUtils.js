@@ -42,8 +42,8 @@ export function normalizeDate(raw) {
   return null;
 }
 
-/** Personal-statement cap. Larger values are almost always glued reference numbers. */
-export const MAX_IMPORT_TXN_INR = 10_000_000;
+/** Matches PostgreSQL NUMERIC(14,2) upper bound for imports. */
+export const MAX_IMPORT_TXN_INR = 999_999_999_999.99;
 
 export function isPlausibleTxnAmount(amount) {
   return typeof amount === 'number' && Number.isFinite(amount) && amount > 0 && amount <= MAX_IMPORT_TXN_INR;
@@ -83,15 +83,20 @@ export function rowsFromTable(data) {
     const headers = first.map((h) => String(h || '').toLowerCase().trim());
     start = 1;
     headers.forEach((h, i) => {
-      if (h.includes('date')) header.date = i;
+      if (h.includes('date') && !h.includes('value')) header.date = i;
+      if (h.includes('value') && h.includes('date')) header.valueDate = i;
       if (h.includes('amount') || h.includes('amt')) header.amount = i;
+      if (h.includes('withdrawal') || h.includes('withdraw')) header.withdrawal = i;
+      if (h.includes('deposit')) header.deposit = i;
+      if (h.includes('balance')) header.balance = i;
       if (h.includes('direction') || h === 'dr/cr') header.direction = i;
       if (h.includes('payee') || h.includes('description') || h.includes('narration') || h.includes('particular')) {
         header.payee = i;
       }
       if (h.includes('note') || h.includes('remark')) header.note = i;
     });
-    if (header.date == null || header.amount == null) {
+    const hasSplitAmounts = header.withdrawal != null || header.deposit != null;
+    if (header.date == null || (header.amount == null && !hasSplitAmounts)) {
       start = 0;
       header = { date: 0, amount: 1, payee: 2 };
     }
@@ -126,19 +131,43 @@ export function rowsFromTable(data) {
 
 function pushRow(out, row, header, obj) {
   const dateRaw = obj?.date ?? row[header.date];
-  const amtRaw = obj?.amount ?? row[header.amount];
   const bookedAt = normalizeDate(dateRaw);
-  const amount = parseAmount(amtRaw);
-  if (!bookedAt || !amount) return;
+  if (!bookedAt) return;
+
   const payeeRaw = obj?.payee ?? obj?.description ?? row[header.payee];
   const dirRaw = header.direction >= 0 ? row[header.direction] : '';
-  const direction = directionFromText(`${dirRaw} ${payeeRaw}`, amtRaw);
+
+  let amount = null;
+  let direction = 'debit';
+  const withdrawalRaw = header.withdrawal != null ? row[header.withdrawal] : null;
+  const depositRaw = header.deposit != null ? row[header.deposit] : null;
+  const withdrawal = parseAmount(withdrawalRaw);
+  const deposit = parseAmount(depositRaw);
+
+  if (withdrawal || deposit) {
+    if (withdrawal && deposit) {
+      amount = Math.max(withdrawal, deposit);
+      direction = deposit >= withdrawal ? 'credit' : 'debit';
+    } else if (withdrawal) {
+      amount = withdrawal;
+      direction = 'debit';
+    } else {
+      amount = deposit;
+      direction = 'credit';
+    }
+  } else {
+    const amtRaw = obj?.amount ?? row[header.amount];
+    amount = parseAmount(amtRaw);
+    direction = directionFromText(`${dirRaw} ${payeeRaw}`, amtRaw);
+  }
+
+  if (!amount) return;
   out.push({
     bookedAt,
     amount,
     direction,
     payee: payeeRaw ? String(payeeRaw).slice(0, 200) : undefined,
     note: obj?.note ? String(obj.note).slice(0, 500) : undefined,
-    rawText: [dateRaw, payeeRaw, amtRaw].filter(Boolean).join(' | '),
+    rawText: [dateRaw, payeeRaw, amount].filter(Boolean).join(' | '),
   });
 }

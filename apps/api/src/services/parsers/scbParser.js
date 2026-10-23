@@ -2,12 +2,17 @@ import { normalizeDate, parseAmount, directionFromText, isPlausibleTxnAmount } f
 
 const ROW_START = /^\d{1,2} [A-Za-z]{3} \d{4}\d{1,2} [A-Za-z]{3} \d{4}/;
 
+/** SCB savings PDF table: Date | Value Date | Description | Cheque | Deposit | Withdrawal | Balance */
+const SCB_TABLE_HEADER =
+  /Description\s*Cheque|Deposit\s*Withdrawal\s*Balance|DepositWithdrawalBalance/i;
+
 /**
- * Standard Chartered (SCBL) savings statements: duplicated "01 Jun 2026" dates,
- * multi-line UPI narration, txn amount + running balance concatenated at row end.
+ * Standard Chartered (SCBL) savings statements: duplicated dates, multi-line narration,
+ * Deposit / Withdrawal / Balance columns glued at row end (see table header in PDF).
  */
 export function parseScbText(text) {
   if (!/SCBL\d{7}|standard chartered/i.test(text)) return [];
+  if (!SCB_TABLE_HEADER.test(text)) return [];
 
   const chunks = collapseScbStatement(text);
   /** @type {import('./rowUtils.js').ImportRow[]} */
@@ -56,15 +61,17 @@ export function parseScbText(text) {
   return rows;
 }
 
-const MAX_REASONABLE_TXN_INR = 10_000_000;
-
-/** Parse txn + running balance glued at row end (SCB PDF). */
+/**
+ * Read Withdrawal/Deposit + Balance from the rightmost columns (not narration amounts).
+ */
 export function extractTxnAndBalance(body, prevBalance = null) {
   const trimmed = body.trim();
   const balPop = popBalanceFromEnd(trimmed);
   if (!balPop?.val) return null;
-  const txnPop = pickTxnAmount(balPop.rest.trim(), prevBalance, balPop.val);
+
+  const txnPop = popWithdrawalOrDepositColumn(balPop.rest.trim(), prevBalance, balPop.val);
   if (!txnPop?.val) return null;
+
   return {
     amount: txnPop.val,
     balance: balPop.val,
@@ -72,11 +79,17 @@ export function extractTxnAndBalance(body, prevBalance = null) {
   };
 }
 
-function pickTxnAmount(rest, prevBalance, newBalance) {
-  const candidates = listTxnCandidates(rest);
+/**
+ * Withdrawal or Deposit column (left of Balance). PDF text glues narration digits to the amount;
+ * when running balance is known, pick the suffix amount that matches |balance − prevBalance|.
+ */
+function popWithdrawalOrDepositColumn(s, prevBalance, newBalance) {
+  const candidates = listWithdrawalDepositSuffixCandidates(s);
   if (!candidates.length) return null;
-  if (prevBalance != null) {
+
+  if (prevBalance != null && newBalance != null) {
     const delta = Math.abs(newBalance - prevBalance);
+    const tolerance = Math.max(0.05, delta * 0.035);
     let best = candidates[0];
     let bestDiff = Math.abs(best.val - delta);
     for (const c of candidates.slice(1)) {
@@ -86,29 +99,38 @@ function pickTxnAmount(rest, prevBalance, newBalance) {
         bestDiff = d;
       }
     }
-    const tolerance = Math.max(0.05, delta * 0.035);
-    if (bestDiff <= tolerance) return best;
-    return null;
+    if (bestDiff > tolerance) return null;
+    return best;
   }
-  return candidates.reduce((a, b) => (a.val >= b.val ? a : b));
+
+  const scb = candidates.find((c) => c.kind === 'scb');
+  if (scb) return scb;
+  if (candidates.length === 1) return candidates[0];
+  return null;
 }
 
-function listTxnCandidates(s) {
-  const amountAtEnd =
-    /^(\d{1,2},\d{3}\.\d{2}|\d,\d{3}\.\d{2}|\d{1,3}(?:,\d{3})+\.\d{2}|\d{1,7}\.\d{2})$/;
+function listWithdrawalDepositSuffixCandidates(s) {
+  /** @type {{ val: number, raw: string, kind: string }[]} */
   const out = [];
-  for (let i = 0; i < s.length; i += 1) {
-    const suffix = s.slice(i);
-    const m = suffix.match(amountAtEnd);
-    if (!m) continue;
-    const val = parseAmount(m[1]);
-    if (!val || val > MAX_REASONABLE_TXN_INR) continue;
-    out.push({ val, raw: m[1], rest: s.slice(0, i) });
-  }
+  const tryPush = (m, kind, group = 1) => {
+    if (!m) return;
+    const val = parseAmount(m[group]);
+    if (!val) return;
+    if (out.some((x) => x.raw === m[0])) return;
+    out.push({ val, raw: m[0], kind });
+  };
+
+  tryPush(s.match(/SCBL\d{7}(\d{1,2},\d{3}\.\d{2})$/), 'scb');
+  tryPush(s.match(/SCBL\d{7}(\d,\d{3}\.\d{2})$/), 'scb');
+  tryPush(s.match(/(\d,\d{3}\.\d{2})$/), 'inr');
+  tryPush(s.match(/(\d{1,2},\d{3}\.\d{2})$/), 'inr');
+  tryPush(s.match(/(\d{1,3}(?:,\d{3})+\.\d{2})$/), 'grouped');
+  tryPush(s.match(/(\d{1,7}\.\d{2})$/), 'plain');
+
   return out;
 }
 
-/** Running balance: full Indian grouping at end of row. */
+/** Running balance: rightmost column in the statement table. */
 export function popBalanceFromEnd(s) {
   let m = s.match(/(\d{1,3}(?:,\d{3})+\.\d{2})$/);
   if (m) {

@@ -56,10 +56,38 @@ test('normalizeDate parses DD Mon YYYY', () => {
   assert.equal(normalizeDate('02 Jun 2026'), '2026-06-02');
 });
 
-test('extractTxnAndBalance handles glued SCBL prefix', () => {
+test('extractTxnAndBalance reads Withdrawal column (SCBL ref glued, not narration)', () => {
   const r = extractTxnAndBalance('NACH DR IW:SCBL003600120,550.00244,289.47', 264839.47);
   assert.equal(r.amount, 20550);
   assert.equal(r.balance, 244289.47);
+});
+
+test('extractTxnAndBalance without balance chain requires SCBL column pattern', () => {
+  const ok = extractTxnAndBalance('NACH DR IW:SCBL003600120,550.00244,289.47', null);
+  assert.equal(ok?.amount, 20550);
+  const bad = extractTxnAndBalance('NACH DR IW:SCBL003600120,550.00244,289.47', 100000);
+  assert.equal(bad, null);
+});
+
+test('parsePdfText SCB uses Deposit/Withdrawal/Balance header layout', () => {
+  const sample = `
+Standard Chartered
+SCBL0036001
+Date Value Date DescriptionCheque DepositWithdrawalBalance
+01 Jun 202601 Jun 2026BALANCE FORWARD264,839.47
+02 Jun 202602 Jun 2026UPI/123/CAFE100.00264,739.47
+06 Jun 202606 Jun 2026011640904255798NACH DR IW:SCBL7010804252000659INDIAN BANK IDIB00290000026898SCBL003600120,550.00244,289.47
+08 Jun 202608 Jun 202607 Jun 20260000THW9M6MVY2JTZA261570527186NACH DR IW:SCBL7023003220000152GROWW PAY SERVICES PNACH00000000057795SCBL003600110,000.00234,289.47
+09 Jun 202609 Jun 2026NEFT SALARY112275.00244,289.47
+10 Jun 202610 Jun 2026PURCHASE RELIANCE RETAIL LTDPUNE6160216869829,066.88223,502.59
+11 Jun 202611 Jun 2026ATM WITHDRAWAL32562,500.00221,002.59
+`;
+  const { rows, bank } = parsePdfText(sample);
+  assert.equal(bank, 'scb');
+  assert.ok(rows.length >= 3);
+  const nach = rows.find((x) => x.amount === 20550);
+  assert.ok(nach);
+  assert.notEqual(nach.amount, 120550);
 });
 
 test('extractTxnAndBalance handles card purchase and ATM', () => {
