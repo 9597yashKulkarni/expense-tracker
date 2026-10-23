@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 
 import '../../core/api/api_client.dart';
 import '../../core/layout/breakpoints.dart';
+import '../../core/utils/display_text.dart';
 import '../../core/utils/format_inr.dart';
 
 class TransactionsPage extends StatefulWidget {
@@ -201,6 +202,8 @@ class _TransactionTable extends StatelessWidget {
       child: SingleChildScrollView(
         scrollDirection: Axis.horizontal,
         child: DataTable(
+          columnSpacing: 20,
+          horizontalMargin: 16,
           columns: const [
             DataColumn(label: Text('Date')),
             DataColumn(label: Text('Payee')),
@@ -216,20 +219,47 @@ class _TransactionTable extends StatelessWidget {
                 final debit = t['direction'] == 'debit';
                 return DataRow(
                   cells: [
-                    DataCell(Text('${t['bookedAt']}'.split('T').first)),
-                    DataCell(Text('${t['payee'] ?? '—'}')),
-                    DataCell(Text('${t['accountName'] ?? ''}')),
+                    DataCell(SizedBox(width: 96, child: Text('${t['bookedAt']}'.split('T').first))),
                     DataCell(
-                      Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          if (t['needsReview'] == true)
-                            Padding(
-                              padding: const EdgeInsets.only(right: 4),
-                              child: Icon(Icons.flag, size: 16, color: Colors.orange.shade700),
+                      SizedBox(
+                        width: 280,
+                        child: Text(
+                          formatPayeeLabel(t['payee']),
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          softWrap: true,
+                        ),
+                      ),
+                    ),
+                    DataCell(
+                      SizedBox(
+                        width: 120,
+                        child: Text(
+                          formatPayeeLabel(t['accountName'], maxLen: 40),
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                    ),
+                    DataCell(
+                      SizedBox(
+                        width: 140,
+                        child: Row(
+                          children: [
+                            if (t['needsReview'] == true)
+                              Padding(
+                                padding: const EdgeInsets.only(right: 4),
+                                child: Icon(Icons.flag, size: 16, color: Colors.orange.shade700),
+                              ),
+                            Expanded(
+                              child: Text(
+                                '${t['categoryName'] ?? 'Uncategorized'}',
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                              ),
                             ),
-                          Text('${t['categoryName'] ?? 'Uncategorized'}'),
-                        ],
+                          ],
+                        ),
                       ),
                     ),
                     DataCell(Text(
@@ -265,7 +295,7 @@ class _TransactionTile extends StatelessWidget {
     final debit = t['direction'] == 'debit';
     return Card(
       child: ListTile(
-        title: Text(t['payee']?.toString() ?? 'Transaction'),
+        title: Text(formatPayeeLabel(t['payee'], maxLen: 120)),
         subtitle: Text('${t['bookedAt']}'.split('T').first),
         trailing: Text(
           '${debit ? '−' : '+'}${formatInr(t['amount'])}',

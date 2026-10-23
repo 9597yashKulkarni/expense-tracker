@@ -8,6 +8,7 @@ import 'package:provider/provider.dart';
 import '../../core/api/api_client.dart';
 import '../../core/layout/breakpoints.dart';
 import '../../core/utils/csv_statement_parser.dart';
+import '../../core/utils/display_text.dart';
 
 class ImportPage extends StatefulWidget {
   const ImportPage({super.key});
@@ -258,7 +259,13 @@ class _ImportPageState extends State<ImportPage> with SingleTickerProviderStateM
         if (_preview.isNotEmpty) ...[
           const SizedBox(height: 16),
           Text('Preview', style: Theme.of(context).textTheme.titleSmall),
-          ..._preview.take(5).map((r) => Text('${r['bookedAt']} ${r['direction']} ${r['amount']} ${r['payee'] ?? ''}')),
+          ..._preview.take(5).map(
+                (r) => Text(
+                  '${r['bookedAt']} ${r['direction']} ${r['amount']} ${formatPayeeLabel(r['payee'])}',
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
         ],
       ],
     );

@@ -80,13 +80,41 @@ function collapseScbStatement(text) {
 
 function shortenPayee(description) {
   if (!description) return undefined;
-  const upi = description.match(/^UPI\/\d+\/([^/]+)/);
-  if (upi) return upi[1].replace(/\s+/g, ' ').trim().slice(0, 200);
-  if (/^ATM WITHDRAWAL/i.test(description)) return 'ATM withdrawal';
-  if (/^PURCHASE /i.test(description)) {
-    const m = description.match(/^PURCHASE\s+(.+?)\s+PUNE/i);
-    return (m?.[1] || description).slice(0, 200);
+  const d = description.replace(/\s+/g, ' ').trim();
+
+  const upi = d.match(/^UPI\/\d+\/([^/]+)/i);
+  if (upi) return tidyLabel(upi[1]);
+
+  if (/^ATM WITHDRAWAL/i.test(d)) return 'ATM withdrawal';
+
+  if (/^PURCHASE /i.test(d)) {
+    const m = d.match(/^PURCHASE\s+(.+?)\s+PUNE\s+IN/i) || d.match(/^PURCHASE\s+(.+?)\s+PUNE/i);
+    return tidyLabel(m?.[1] || 'Card purchase');
   }
-  if (/^NACH DR/i.test(description)) return 'NACH debit';
-  return description.slice(0, 200);
+
+  if (/GROWW PAY SERVICES/i.test(d)) return 'GROWW (auto-debit)';
+  if (/^NACH DR/i.test(d)) {
+    if (/INDIAN BANK/i.test(d)) return 'Indian Bank (NACH)';
+    return 'NACH debit';
+  }
+
+  if (/^NEFT /i.test(d)) {
+    const m = d.match(/NEFT\s+[A-Z0-9]+(.+?)(?:HSBC BANK|BATCHID:|\/ACC\/)/i);
+    if (m) return tidyLabel(m[1]);
+    return 'NEFT transfer';
+  }
+
+  return tidyLabel(d.slice(0, 120));
+}
+
+/** Insert spaces where PDF glued words (CENTREINDIA → CENTRE INDIA). */
+function tidyLabel(raw) {
+  if (!raw) return undefined;
+  let s = String(raw)
+    .replace(/\s+/g, ' ')
+    .replace(/([a-z])([A-Z])/g, '$1 $2')
+    .replace(/([A-Z]{2,})([A-Z][a-z])/g, '$1 $2')
+    .trim();
+  if (s.length > 80) s = `${s.slice(0, 77)}…`;
+  return s || undefined;
 }
