@@ -3,7 +3,8 @@ import { z } from 'zod';
 import { query } from '../db.js';
 import { requireAuth } from '../middleware/auth.js';
 import { insertTransaction } from '../services/insertTransaction.js';
-import { resolveCategory } from '../services/categorize.js';
+import { createCategorizeContext, resolveCategory, resolveCategoryDetailed } from '../services/categorize.js';
+import { isUsableMerchantKey, merchantKey, merchantLabel } from '../services/merchant.js';
 import { assertCategoryMatchesDirection } from '../services/categoryValidation.js';
 import { periodClause, resolvePeriod } from '../services/period.js';
 
@@ -66,6 +67,101 @@ router.get('/review-count', requireAuth, async (req, res) => {
   res.json({ count: result.rows[0].count });
 });
 
+router.get('/review-groups', requireAuth, async (req, res) => {
+  const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 50, 1), 200);
+  const rows = await query(
+    `SELECT id, payee, note, raw_text, direction, amount, booked_at, COALESCE(merchant_key, '') AS merchant_key
+     FROM transactions
+     WHERE user_id = $1 AND (needs_review = true OR category_id IS NULL)
+     ORDER BY booked_at DESC, created_at DESC`,
+    [req.userId],
+  );
+  const groups = new Map();
+  for (const t of rows.rows) {
+    const key = t.merchant_key || merchantKey(t.payee, t.raw_text);
+    const gk = `${key}|${t.direction}`;
+    let g = groups.get(gk);
+    if (!g) {
+      g = { merchantKey: key, direction: t.direction, count: 0, totalDebit: 0, totalCredit: 0, sampleRow: t };
+      groups.set(gk, g);
+    }
+    g.count += 1;
+    if (t.direction === 'debit') g.totalDebit += Number(t.amount);
+    else g.totalCredit += Number(t.amount);
+  }
+  const top = [...groups.values()]
+    .sort((a, b) => b.count - a.count || b.totalDebit + b.totalCredit - (a.totalDebit + a.totalCredit))
+    .slice(0, limit);
+
+  const ctx = createCategorizeContext(req.userId, { bulk: true });
+  const names = await query('SELECT id, name FROM categories WHERE user_id = $1', [req.userId]);
+  const nameById = new Map(names.rows.map((c) => [c.id, c.name]));
+  const out = [];
+  for (const g of top) {
+    const t = g.sampleRow;
+    const sug = await resolveCategoryDetailed(
+      req.userId,
+      { payee: t.payee, note: t.note, rawText: t.raw_text, merchantKey: g.merchantKey },
+      g.direction,
+      ctx,
+    );
+    out.push({
+      merchantKey: g.merchantKey,
+      label: merchantLabel(g.merchantKey, t.payee),
+      count: g.count,
+      totalDebit: Math.round(g.totalDebit * 100) / 100,
+      totalCredit: Math.round(g.totalCredit * 100) / 100,
+      direction: g.direction,
+      sample: { payee: t.payee, bookedAt: t.booked_at, amount: Number(t.amount) },
+      suggestedCategoryId: sug.categoryId,
+      suggestedCategoryName: sug.categoryId ? nameById.get(sug.categoryId) ?? null : null,
+      suggestionSource: sug.categoryId ? (sug.source === 'heuristic' ? 'heuristic' : 'history') : null,
+    });
+  }
+  res.json(out);
+});
+
+const reviewApplySchema = z.object({
+  merchantKey: z.string().max(200),
+  direction: z.enum(['debit', 'credit']),
+  categoryId: z.string().uuid(),
+  createRule: z.boolean().optional(),
+});
+
+router.post('/review-groups/apply', requireAuth, async (req, res) => {
+  const parsed = reviewApplySchema.safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: parsed.error.flatten() });
+  const { merchantKey: key, direction, categoryId } = parsed.data;
+  const createRule = parsed.data.createRule ?? true;
+  try {
+    await assertCategoryMatchesDirection(req.userId, categoryId, direction);
+  } catch (e) {
+    return res.status(e.status || 400).json({ error: e.message });
+  }
+  const result = await query(
+    `UPDATE transactions SET category_id = $4, needs_review = false
+      WHERE user_id = $1 AND direction = $3 AND category_id IS NULL
+        AND COALESCE(NULLIF(merchant_key, ''), '') = $2`,
+    [req.userId, key, direction, categoryId],
+  );
+  if (createRule && isUsableMerchantKey(key)) {
+    const label = merchantLabel(key);
+    const dup = await query(
+      `SELECT 1 FROM category_rules WHERE user_id = $1 AND category_id = $2 AND match_type = 'payee_contains'
+         AND lower(match_value) = lower($3)`,
+      [req.userId, categoryId, label],
+    );
+    if (!dup.rows.length) {
+      await query(
+        `INSERT INTO category_rules (user_id, match_type, match_value, category_id, priority)
+         VALUES ($1, 'payee_contains', $2, $3, 10)`,
+        [req.userId, label, categoryId],
+      );
+    }
+  }
+  res.json({ updated: result.rowCount });
+});
+
 router.post('/', requireAuth, async (req, res) => {
   const parsed = createSchema.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: parsed.error.flatten() });
@@ -118,6 +214,7 @@ router.patch('/:id', requireAuth, async (req, res) => {
     }
   }
   const needsReview = !categoryId;
+  const key = merchantKey(payee, cur.raw_text);
 
   await query(
     `UPDATE transactions SET
@@ -128,7 +225,8 @@ router.patch('/:id', requireAuth, async (req, res) => {
        direction = COALESCE($7, direction),
        payee = $8,
        note = $9,
-       needs_review = $10
+       needs_review = $10,
+       merchant_key = $11
      WHERE user_id = $1 AND id = $2`,
     [
       req.userId,
@@ -141,6 +239,7 @@ router.patch('/:id', requireAuth, async (req, res) => {
       payee,
       note,
       needsReview,
+      key,
     ],
   );
   res.json(await fetchTxn(req.userId, req.params.id));
@@ -159,39 +258,49 @@ const categoryPatchSchema = z.object({
   categoryId: z.string().uuid().nullable(),
   createRule: z.boolean().optional(),
   matchValue: z.string().max(200).optional(),
+  applyToSimilar: z.boolean().optional(),
 });
 
 router.patch('/:id/category', requireAuth, async (req, res) => {
   const parsed = categoryPatchSchema.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: parsed.error.flatten() });
   const { categoryId, createRule, matchValue } = parsed.data;
+  const applyToSimilar = parsed.data.applyToSimilar ?? Boolean(categoryId);
 
-  const existing = await query('SELECT payee FROM transactions WHERE user_id = $1 AND id = $2', [
-    req.userId,
-    req.params.id,
-  ]);
+  const existing = await query(
+    'SELECT payee, direction, raw_text, merchant_key FROM transactions WHERE user_id = $1 AND id = $2',
+    [req.userId, req.params.id],
+  );
   if (!existing.rows.length) return res.status(404).json({ error: 'Not found' });
-
-  const txn = await query('SELECT direction FROM transactions WHERE user_id = $1 AND id = $2', [
-    req.userId,
-    req.params.id,
-  ]);
+  const cur = existing.rows[0];
   if (categoryId) {
     try {
-      await assertCategoryMatchesDirection(req.userId, categoryId, txn.rows[0].direction);
+      await assertCategoryMatchesDirection(req.userId, categoryId, cur.direction);
     } catch (e) {
       return res.status(e.status || 400).json({ error: e.message });
     }
   }
+  const key = cur.merchant_key ?? merchantKey(cur.payee, cur.raw_text);
 
   await query(
-    `UPDATE transactions SET category_id = $3, needs_review = $4
+    `UPDATE transactions SET category_id = $3, needs_review = $4, merchant_key = $5
      WHERE user_id = $1 AND id = $2`,
-    [req.userId, req.params.id, categoryId, !categoryId],
+    [req.userId, req.params.id, categoryId, !categoryId, key],
   );
 
+  let similarUpdated = 0;
+  if (categoryId && applyToSimilar && isUsableMerchantKey(key)) {
+    const r = await query(
+      `UPDATE transactions SET category_id = $3, needs_review = false
+        WHERE user_id = $1 AND merchant_key = $2 AND direction = $4
+          AND category_id IS NULL AND id <> $5`,
+      [req.userId, key, categoryId, cur.direction, req.params.id],
+    );
+    similarUpdated = r.rowCount;
+  }
+
   if (createRule && categoryId) {
-    const needle = (matchValue || existing.rows[0].payee || '').trim();
+    const needle = (matchValue || cur.payee || '').trim();
     if (needle.length >= 2) {
       await query(
         `INSERT INTO category_rules (user_id, match_type, match_value, category_id, priority)
@@ -201,7 +310,7 @@ router.patch('/:id/category', requireAuth, async (req, res) => {
     }
   }
 
-  res.json(await fetchTxn(req.userId, req.params.id));
+  res.json({ ...(await fetchTxn(req.userId, req.params.id)), similarUpdated });
 });
 
 async function fetchTxn(userId, id) {

@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/api/api_client.dart';
 import '../../core/layout/breakpoints.dart';
 import '../../core/theme/spacing.dart';
 import '../../core/widgets/page_header.dart';
+import '../categories/category_picker.dart';
 
 class RulesPage extends StatefulWidget {
   const RulesPage({super.key});
@@ -41,7 +43,7 @@ class _RulesPageState extends State<RulesPage> {
     final match = TextEditingController();
     final ok = await showDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
+      builder: (ctx) => StatefulBuilder(builder: (ctx, setS) => AlertDialog(
         title: const Text('New categorisation rule'),
         content: Column(
           mainAxisSize: MainAxisSize.min,
@@ -51,14 +53,15 @@ class _RulesPageState extends State<RulesPage> {
               decoration: const InputDecoration(labelText: 'If payee contains…'),
             ),
             const SizedBox(height: 12),
-            DropdownButtonFormField<String>(
-              initialValue: catId,
-              decoration: const InputDecoration(labelText: 'Category'),
-              items: [
-                for (final c in _categories)
-                  DropdownMenuItem(value: c['id'] as String, child: Text('${c['name']}')),
-              ],
-              onChanged: (v) => catId = v!,
+            CategoryPickerField(
+              categories: _categories,
+              kind: 'expense',
+              selectedId: catId,
+              onPicked: (c, created) => setS(() {
+                if (c == null) return;
+                if (created) _categories = [..._categories, c];
+                catId = c['id'] as String;
+              }),
             ),
           ],
         ),
@@ -77,7 +80,7 @@ class _RulesPageState extends State<RulesPage> {
             child: const Text('Save'),
           ),
         ],
-      ),
+      )),
     );
     if (ok == true) _load();
   }
@@ -141,6 +144,11 @@ class _RulesPageState extends State<RulesPage> {
             title: 'Category rules',
             subtitle: 'When payee text matches, transactions get the category you choose — useful after bank imports.',
             actions: [
+              OutlinedButton.icon(
+                onPressed: () => context.push('/categories'),
+                icon: const Icon(Icons.category_outlined, size: 18),
+                label: const Text('Manage categories'),
+              ),
               OutlinedButton(
                 onPressed: _loading ? null : _applyAll,
                 child: const Text('Re-run all rules on transactions'),

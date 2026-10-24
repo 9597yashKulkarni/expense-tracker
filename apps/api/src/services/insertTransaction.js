@@ -1,5 +1,6 @@
 import { query } from '../db.js';
-import { resolveCategory } from './categorize.js';
+import { noteCategorised, resolveCategoryDetailed } from './categorize.js';
+import { merchantKey } from './merchant.js';
 import { makeTransactionDedupeKey } from './dedupe.js';
 
 /**
@@ -8,16 +9,19 @@ import { makeTransactionDedupeKey } from './dedupe.js';
  */
 export async function insertTransaction(userId, input) {
   let categoryId = input.categoryId ?? null;
+  const key = merchantKey(input.payee, input.rawText);
   if (!categoryId) {
-    categoryId = await resolveCategory(
+    ({ categoryId } = await resolveCategoryDetailed(
       userId,
       {
         payee: input.payee,
         note: input.note,
         rawText: input.rawText,
+        merchantKey: key,
       },
       input.direction ?? 'debit',
-    );
+      input.categorizeCtx ?? null,
+    ));
   }
   const needsReview = !categoryId;
   const dedupeKey = makeTransactionDedupeKey(userId, input);
@@ -26,8 +30,8 @@ export async function insertTransaction(userId, input) {
     const result = await query(
       `INSERT INTO transactions
          (user_id, account_id, category_id, booked_at, amount, direction,
-          payee, note, source, dedupe_key, raw_text, needs_review)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+          payee, note, source, dedupe_key, raw_text, needs_review, merchant_key)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
        RETURNING id`,
       [
         userId,
@@ -42,8 +46,10 @@ export async function insertTransaction(userId, input) {
         dedupeKey,
         input.rawText ?? null,
         needsReview,
+        key,
       ],
     );
+    noteCategorised(input.categorizeCtx, key, input.direction ?? 'debit', categoryId, input.bookedAt);
     return { status: 'inserted', id: result.rows[0].id, dedupeKey, categoryId };
   } catch (e) {
     if (e.code === '23505') return { status: 'duplicate', dedupeKey };

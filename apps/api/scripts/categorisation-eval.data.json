@@ -1,0 +1,902 @@
+[
+ {
+  "direction": "debit",
+  "text": "SWIGGY",
+  "expected": "food-dining"
+ },
+ {
+  "direction": "debit",
+  "text": "UPI/412345678901/ZOMATO/zomato@hdfcbank/Payment",
+  "expected": "food-dining"
+ },
+ {
+  "direction": "debit",
+  "text": "POS 437546XXXXXX1234 DOMINOS PIZZA MUMBAI",
+  "expected": "food-dining"
+ },
+ {
+  "direction": "debit",
+  "text": "MCDONALDS INDIA",
+  "expected": "food-dining"
+ },
+ {
+  "direction": "debit",
+  "text": "UPI/1234/Chaayos Cafe/chaayos@ybl/pay",
+  "expected": "food-dining"
+ },
+ {
+  "direction": "debit",
+  "text": "Starbucks Coffee",
+  "expected": "food-dining"
+ },
+ {
+  "direction": "debit",
+  "text": "Barbeque Nation Hospitality",
+  "expected": "food-dining"
+ },
+ {
+  "direction": "debit",
+  "text": "Haldirams",
+  "expected": "food-dining"
+ },
+ {
+  "direction": "debit",
+  "text": "UPI/9876/Burger King/bk@icici/x",
+  "expected": "food-dining"
+ },
+ {
+  "direction": "debit",
+  "text": "Hardcastle Restaurants",
+  "expected": "food-dining"
+ },
+ {
+  "direction": "debit",
+  "text": "Behrouz Biryani",
+  "expected": "food-dining"
+ },
+ {
+  "direction": "debit",
+  "text": "BIGBASKET",
+  "expected": "groceries"
+ },
+ {
+  "direction": "debit",
+  "text": "UPI/412345678901/Blinkit/blinkitt@paytm/UPI",
+  "expected": "groceries"
+ },
+ {
+  "direction": "debit",
+  "text": "Zepto",
+  "expected": "groceries"
+ },
+ {
+  "direction": "debit",
+  "text": "Swiggy Instamart",
+  "expected": "groceries"
+ },
+ {
+  "direction": "debit",
+  "text": "DMART AVENUE SUPERMARTS",
+  "expected": "groceries"
+ },
+ {
+  "direction": "debit",
+  "text": "JioMart",
+  "expected": "groceries"
+ },
+ {
+  "direction": "debit",
+  "text": "Reliance Fresh",
+  "expected": "groceries"
+ },
+ {
+  "direction": "debit",
+  "text": "Country Delight",
+  "expected": "groceries"
+ },
+ {
+  "direction": "debit",
+  "text": "Sai Milk Dugdhalay",
+  "expected": "groceries"
+ },
+ {
+  "direction": "debit",
+  "text": "Licious",
+  "expected": "groceries"
+ },
+ {
+  "direction": "debit",
+  "text": "Amazon Fresh",
+  "expected": "groceries"
+ },
+ {
+  "direction": "debit",
+  "text": "Uber India Systems",
+  "expected": "transport"
+ },
+ {
+  "direction": "debit",
+  "text": "UPI/412345678901/OLA/olacabs@axl/Payment",
+  "expected": "transport"
+ },
+ {
+  "direction": "debit",
+  "text": "Rapido",
+  "expected": "transport"
+ },
+ {
+  "direction": "debit",
+  "text": "Namma Yatri",
+  "expected": "transport"
+ },
+ {
+  "direction": "debit",
+  "text": "DMRC Metro Recharge",
+  "expected": "transport"
+ },
+ {
+  "direction": "debit",
+  "text": "BMTC Bus Pass",
+  "expected": "transport"
+ },
+ {
+  "direction": "debit",
+  "text": "NETC FASTAG RECHARGE",
+  "expected": "transport"
+ },
+ {
+  "direction": "debit",
+  "text": "Toll Plaza NHAI",
+  "expected": "transport"
+ },
+ {
+  "direction": "debit",
+  "text": "Blusmart",
+  "expected": "transport"
+ },
+ {
+  "direction": "debit",
+  "text": "INDIAN OIL FUEL STATION",
+  "expected": "fuel"
+ },
+ {
+  "direction": "debit",
+  "text": "HPCL PETROL PUMP",
+  "expected": "fuel"
+ },
+ {
+  "direction": "debit",
+  "text": "BPCL Petroleum",
+  "expected": "fuel"
+ },
+ {
+  "direction": "debit",
+  "text": "Shell Petrol Pump",
+  "expected": "fuel"
+ },
+ {
+  "direction": "debit",
+  "text": "Nayara Energy HSFUELS",
+  "expected": "fuel"
+ },
+ {
+  "direction": "debit",
+  "text": "Jio BP Fuel",
+  "expected": "fuel"
+ },
+ {
+  "direction": "debit",
+  "text": "Reliance BP Mobility",
+  "expected": "fuel"
+ },
+ {
+  "direction": "debit",
+  "text": "Bharti Airtel Limited",
+  "expected": "utilities"
+ },
+ {
+  "direction": "debit",
+  "text": "UPI-JIO PREPAID-jio@sbi-SBIN0000001-5555-Recharge",
+  "expected": "utilities"
+ },
+ {
+  "direction": "debit",
+  "text": "Vodafone Idea Postpaid",
+  "expected": "utilities"
+ },
+ {
+  "direction": "debit",
+  "text": "BESCOM Electricity Bill",
+  "expected": "utilities"
+ },
+ {
+  "direction": "debit",
+  "text": "Tata Power Mumbai",
+  "expected": "utilities"
+ },
+ {
+  "direction": "debit",
+  "text": "MSEDCL Mahavitaran",
+  "expected": "utilities"
+ },
+ {
+  "direction": "debit",
+  "text": "Mahanagar Gas Ltd",
+  "expected": "utilities"
+ },
+ {
+  "direction": "debit",
+  "text": "Indane LPG Gas",
+  "expected": "utilities"
+ },
+ {
+  "direction": "debit",
+  "text": "ACT Fibernet Broadband",
+  "expected": "utilities"
+ },
+ {
+  "direction": "debit",
+  "text": "Tata Play DTH Recharge",
+  "expected": "utilities"
+ },
+ {
+  "direction": "debit",
+  "text": "BBPS Bill Payment",
+  "expected": "utilities"
+ },
+ {
+  "direction": "debit",
+  "text": "Hathway Broadband",
+  "expected": "utilities"
+ },
+ {
+  "direction": "debit",
+  "text": "Netflix",
+  "expected": "subscriptions"
+ },
+ {
+  "direction": "debit",
+  "text": "Disney Hotstar",
+  "expected": "subscriptions"
+ },
+ {
+  "direction": "debit",
+  "text": "Spotify India",
+  "expected": "subscriptions"
+ },
+ {
+  "direction": "debit",
+  "text": "GOOGLE PLAY YOUTUBE PREMIUM",
+  "expected": "subscriptions"
+ },
+ {
+  "direction": "debit",
+  "text": "Amazon Prime Membership",
+  "expected": "subscriptions"
+ },
+ {
+  "direction": "debit",
+  "text": "Apple Services iCloud",
+  "expected": "subscriptions"
+ },
+ {
+  "direction": "debit",
+  "text": "Google One Storage",
+  "expected": "subscriptions"
+ },
+ {
+  "direction": "debit",
+  "text": "ChatGPT OpenAI",
+  "expected": "subscriptions"
+ },
+ {
+  "direction": "debit",
+  "text": "Sonyliv",
+  "expected": "subscriptions"
+ },
+ {
+  "direction": "debit",
+  "text": "Zee5",
+  "expected": "subscriptions"
+ },
+ {
+  "direction": "debit",
+  "text": "JioHotstar",
+  "expected": "subscriptions"
+ },
+ {
+  "direction": "debit",
+  "text": "LinkedIn Premium",
+  "expected": "subscriptions"
+ },
+ {
+  "direction": "debit",
+  "text": "IRCTC",
+  "expected": "travel"
+ },
+ {
+  "direction": "debit",
+  "text": "MakeMyTrip India",
+  "expected": "travel"
+ },
+ {
+  "direction": "debit",
+  "text": "Goibibo",
+  "expected": "travel"
+ },
+ {
+  "direction": "debit",
+  "text": "Indigo Airlines",
+  "expected": "travel"
+ },
+ {
+  "direction": "debit",
+  "text": "Air India",
+  "expected": "travel"
+ },
+ {
+  "direction": "debit",
+  "text": "redBus",
+  "expected": "travel"
+ },
+ {
+  "direction": "debit",
+  "text": "Cleartrip",
+  "expected": "travel"
+ },
+ {
+  "direction": "debit",
+  "text": "OYO Rooms",
+  "expected": "travel"
+ },
+ {
+  "direction": "debit",
+  "text": "Airbnb Payments",
+  "expected": "travel"
+ },
+ {
+  "direction": "debit",
+  "text": "Ixigo",
+  "expected": "travel"
+ },
+ {
+  "direction": "debit",
+  "text": "Akasa Air",
+  "expected": "travel"
+ },
+ {
+  "direction": "debit",
+  "text": "LIC OF INDIA PREMIUM",
+  "expected": "insurance"
+ },
+ {
+  "direction": "debit",
+  "text": "NACH-DR-HDFC LIFE INSURANCE CO-123456",
+  "expected": "insurance"
+ },
+ {
+  "direction": "debit",
+  "text": "ECS/ICICI PRU LIFE/123456789",
+  "expected": "insurance"
+ },
+ {
+  "direction": "debit",
+  "text": "Star Health Insurance",
+  "expected": "insurance"
+ },
+ {
+  "direction": "debit",
+  "text": "Policybazaar",
+  "expected": "insurance"
+ },
+ {
+  "direction": "debit",
+  "text": "Bajaj Allianz General",
+  "expected": "insurance"
+ },
+ {
+  "direction": "debit",
+  "text": "ACKO General Insurance",
+  "expected": "insurance"
+ },
+ {
+  "direction": "debit",
+  "text": "Max Life Premium",
+  "expected": "insurance"
+ },
+ {
+  "direction": "debit",
+  "text": "NACH DR BAJAJ FINANCE EMI",
+  "expected": "emi-loans"
+ },
+ {
+  "direction": "debit",
+  "text": "HDFC Bank Loan Repayment",
+  "expected": "emi-loans"
+ },
+ {
+  "direction": "debit",
+  "text": "EMI 5678 Tata Capital",
+  "expected": "emi-loans"
+ },
+ {
+  "direction": "debit",
+  "text": "LIC Housing Finance",
+  "expected": "emi-loans"
+ },
+ {
+  "direction": "debit",
+  "text": "Home Loan EMI",
+  "expected": "emi-loans"
+ },
+ {
+  "direction": "debit",
+  "text": "Kreditbee Repayment",
+  "expected": "emi-loans"
+ },
+ {
+  "direction": "debit",
+  "text": "Muthoot Finance",
+  "expected": "emi-loans"
+ },
+ {
+  "direction": "debit",
+  "text": "Income Tax Payment CBDT",
+  "expected": "taxes"
+ },
+ {
+  "direction": "debit",
+  "text": "TDS Challan ITNS 281",
+  "expected": "taxes"
+ },
+ {
+  "direction": "debit",
+  "text": "Advance Tax",
+  "expected": "taxes"
+ },
+ {
+  "direction": "debit",
+  "text": "GST Payment",
+  "expected": "taxes"
+ },
+ {
+  "direction": "debit",
+  "text": "BBMP Property Tax",
+  "expected": "taxes"
+ },
+ {
+  "direction": "debit",
+  "text": "ATM WDL 437546XXXXXX1234 BANGALORE",
+  "expected": "cash-withdrawal"
+ },
+ {
+  "direction": "debit",
+  "text": "NFS CASH WITHDRAWAL",
+  "expected": "cash-withdrawal"
+ },
+ {
+  "direction": "debit",
+  "text": "CASH WDL SELF",
+  "expected": "cash-withdrawal"
+ },
+ {
+  "direction": "debit",
+  "text": "ATM CASH 2000",
+  "expected": "cash-withdrawal"
+ },
+ {
+  "direction": "debit",
+  "text": "ATM WITHDRAWAL",
+  "expected": "cash-withdrawal"
+ },
+ {
+  "direction": "debit",
+  "text": "Apollo Pharmacy",
+  "expected": "health"
+ },
+ {
+  "direction": "debit",
+  "text": "Tata 1mg",
+  "expected": "health"
+ },
+ {
+  "direction": "debit",
+  "text": "PharmEasy",
+  "expected": "health"
+ },
+ {
+  "direction": "debit",
+  "text": "Fortis Hospital",
+  "expected": "health"
+ },
+ {
+  "direction": "debit",
+  "text": "Practo",
+  "expected": "health"
+ },
+ {
+  "direction": "debit",
+  "text": "Dr Lal PathLabs",
+  "expected": "health"
+ },
+ {
+  "direction": "debit",
+  "text": "Sri Sai Medicals",
+  "expected": "health"
+ },
+ {
+  "direction": "debit",
+  "text": "Thyrocare Diagnostics",
+  "expected": "health"
+ },
+ {
+  "direction": "debit",
+  "text": "Amazon Seller Services",
+  "expected": "shopping"
+ },
+ {
+  "direction": "debit",
+  "text": "Flipkart Payments",
+  "expected": "shopping"
+ },
+ {
+  "direction": "debit",
+  "text": "Myntra Designs",
+  "expected": "shopping"
+ },
+ {
+  "direction": "debit",
+  "text": "Ajio",
+  "expected": "shopping"
+ },
+ {
+  "direction": "debit",
+  "text": "Croma",
+  "expected": "shopping"
+ },
+ {
+  "direction": "debit",
+  "text": "Meesho",
+  "expected": "shopping"
+ },
+ {
+  "direction": "debit",
+  "text": "Zudio",
+  "expected": "shopping"
+ },
+ {
+  "direction": "debit",
+  "text": "Decathlon Sports",
+  "expected": "shopping"
+ },
+ {
+  "direction": "debit",
+  "text": "Pantaloons",
+  "expected": "shopping"
+ },
+ {
+  "direction": "debit",
+  "text": "BookMyShow",
+  "expected": "entertainment"
+ },
+ {
+  "direction": "debit",
+  "text": "PVR Inox Cinemas",
+  "expected": "entertainment"
+ },
+ {
+  "direction": "debit",
+  "text": "Dream11",
+  "expected": "entertainment"
+ },
+ {
+  "direction": "debit",
+  "text": "Wonderla Amusement",
+  "expected": "entertainment"
+ },
+ {
+  "direction": "debit",
+  "text": "Byjus Learning",
+  "expected": "education"
+ },
+ {
+  "direction": "debit",
+  "text": "Unacademy",
+  "expected": "education"
+ },
+ {
+  "direction": "debit",
+  "text": "Udemy",
+  "expected": "education"
+ },
+ {
+  "direction": "debit",
+  "text": "ABC Public School Fees",
+  "expected": "education"
+ },
+ {
+  "direction": "debit",
+  "text": "Coursera",
+  "expected": "education"
+ },
+ {
+  "direction": "debit",
+  "text": "Nykaa",
+  "expected": "personal-care"
+ },
+ {
+  "direction": "debit",
+  "text": "Urban Company Salon",
+  "expected": "personal-care"
+ },
+ {
+  "direction": "debit",
+  "text": "Jawed Habib Salon",
+  "expected": "personal-care"
+ },
+ {
+  "direction": "debit",
+  "text": "Cult.fit Membership",
+  "expected": "fitness"
+ },
+ {
+  "direction": "debit",
+  "text": "Anytime Fitness Gym",
+  "expected": "fitness"
+ },
+ {
+  "direction": "debit",
+  "text": "Giveindia Donation",
+  "expected": "gifts-donations"
+ },
+ {
+  "direction": "debit",
+  "text": "Tirupati Temple Hundi",
+  "expected": "gifts-donations"
+ },
+ {
+  "direction": "debit",
+  "text": "Ketto Charity",
+  "expected": "gifts-donations"
+ },
+ {
+  "direction": "debit",
+  "text": "FirstCry",
+  "expected": "kids-family"
+ },
+ {
+  "direction": "debit",
+  "text": "Little Angels Daycare",
+  "expected": "kids-family"
+ },
+ {
+  "direction": "debit",
+  "text": "Supertails Pet Store",
+  "expected": "pets"
+ },
+ {
+  "direction": "debit",
+  "text": "Heads Up For Tails",
+  "expected": "pets"
+ },
+ {
+  "direction": "debit",
+  "text": "Pepperfry Furniture",
+  "expected": "home-maintenance"
+ },
+ {
+  "direction": "debit",
+  "text": "Society Maintenance Charges",
+  "expected": "home-maintenance"
+ },
+ {
+  "direction": "debit",
+  "text": "Pest Control Services",
+  "expected": "home-maintenance"
+ },
+ {
+  "direction": "debit",
+  "text": "House Rent",
+  "expected": "rent"
+ },
+ {
+  "direction": "debit",
+  "text": "NoBroker Rent Payment",
+  "expected": "rent"
+ },
+ {
+  "direction": "debit",
+  "text": "Groww Invest Tech",
+  "expected": "investment-out"
+ },
+ {
+  "direction": "debit",
+  "text": "Zerodha Broking",
+  "expected": "investment-out"
+ },
+ {
+  "direction": "debit",
+  "text": "ACH D- TP ACH GROWW-1234567",
+  "expected": "investment-out"
+ },
+ {
+  "direction": "debit",
+  "text": "SIP Mutual Fund",
+  "expected": "investment-out"
+ },
+ {
+  "direction": "debit",
+  "text": "Kuvera",
+  "expected": "investment-out"
+ },
+ {
+  "direction": "debit",
+  "text": "ICCL Zerodha Coin",
+  "expected": "investment-out"
+ },
+ {
+  "direction": "debit",
+  "text": "CRED Club Credit Card Payment",
+  "expected": "credit-card-payment"
+ },
+ {
+  "direction": "debit",
+  "text": "HDFC Credit Card Payment",
+  "expected": "credit-card-payment"
+ },
+ {
+  "direction": "debit",
+  "text": "SBI Card Payment",
+  "expected": "credit-card-payment"
+ },
+ {
+  "direction": "debit",
+  "text": "SMS Alert Charges",
+  "expected": "fees"
+ },
+ {
+  "direction": "debit",
+  "text": "Debit Card Annual Fee",
+  "expected": "fees"
+ },
+ {
+  "direction": "debit",
+  "text": "Min Balance Penalty",
+  "expected": "fees"
+ },
+ {
+  "direction": "debit",
+  "text": "Self Transfer To Own Account",
+  "expected": "transfer"
+ },
+ {
+  "direction": "debit",
+  "text": "UPI/412345678901/MR RAHUL KUMAR/rahul@okaxis/Sent",
+  "expected": null
+ },
+ {
+  "direction": "debit",
+  "text": "UPI/412345678901/Ramesh Kirana Store/ramesh@ybl/Pay",
+  "expected": null
+ },
+ {
+  "direction": "debit",
+  "text": "UPI/553322/Anil Sharma/anil@paytm/gift",
+  "expected": null
+ },
+ {
+  "direction": "debit",
+  "text": "POS 437546XXXXXX1234 UNKNOWN STORE PUNE",
+  "expected": null
+ },
+ {
+  "direction": "credit",
+  "text": "NEFT-HDFCN52026012345678-AMDOCS DEVELOPMENT CENTRE INDIA PVT LTD-SALARY",
+  "expected": "salary"
+ },
+ {
+  "direction": "credit",
+  "text": "SALARY CREDIT FOR OCT",
+  "expected": "salary"
+ },
+ {
+  "direction": "credit",
+  "text": "PAYROLL ACME CORP",
+  "expected": "salary"
+ },
+ {
+  "direction": "credit",
+  "text": "INT.PD:01-04-2026 TO 30-06-2026",
+  "expected": "interest"
+ },
+ {
+  "direction": "credit",
+  "text": "Interest Credit Savings",
+  "expected": "interest"
+ },
+ {
+  "direction": "credit",
+  "text": "CREDIT INTEREST",
+  "expected": "interest"
+ },
+ {
+  "direction": "credit",
+  "text": "Refund from Amazon",
+  "expected": "refunds-cashback"
+ },
+ {
+  "direction": "credit",
+  "text": "Cashback Credited",
+  "expected": "refunds-cashback"
+ },
+ {
+  "direction": "credit",
+  "text": "UPI Reversal",
+  "expected": "refunds-cashback"
+ },
+ {
+  "direction": "credit",
+  "text": "Swiggy Refund",
+  "expected": "refunds-cashback"
+ },
+ {
+  "direction": "credit",
+  "text": "Dividend Infosys Ltd",
+  "expected": "investment-returns"
+ },
+ {
+  "direction": "credit",
+  "text": "MF Redemption HDFC Mutual Fund",
+  "expected": "investment-returns"
+ },
+ {
+  "direction": "credit",
+  "text": "Zerodha Broking Payout",
+  "expected": "investment-returns"
+ },
+ {
+  "direction": "credit",
+  "text": "Groww Redemption",
+  "expected": "investment-returns"
+ },
+ {
+  "direction": "credit",
+  "text": "Rent Received Tenant",
+  "expected": "rental-income"
+ },
+ {
+  "direction": "credit",
+  "text": "UPI/CR/412345678901/Tenant Flat 4B/tenant@ybl/rent received",
+  "expected": "rental-income"
+ },
+ {
+  "direction": "credit",
+  "text": "Reimbursement Expense Claim",
+  "expected": "reimbursements"
+ },
+ {
+  "direction": "credit",
+  "text": "Medical claim reimb",
+  "expected": "reimbursements"
+ },
+ {
+  "direction": "credit",
+  "text": "UPI/CR/412345678901/Priya Sharma/priya@ybl/Sent",
+  "expected": null
+ },
+ {
+  "direction": "credit",
+  "text": "IMPS-412345678901-RAHUL KUMAR-HDFC-rent",
+  "expected": null
+ },
+ {
+  "direction": "credit",
+  "text": "UPI/CR/9988/Friend Name/f@ybl/dinner split",
+  "expected": null
+ },
+ {
+  "direction": "credit",
+  "text": "NEFT-INWARD-RANDOM PARTY",
+  "expected": null
+ }
+]

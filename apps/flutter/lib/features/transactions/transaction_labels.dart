@@ -7,12 +7,14 @@ class ReviewQueueBanner extends StatelessWidget {
     required this.count,
     required this.onShowQueue,
     required this.onAutoCategorise,
+    this.onReviewByMerchant,
     this.busy = false,
   });
 
   final int count;
   final VoidCallback onShowQueue;
   final VoidCallback onAutoCategorise;
+  final VoidCallback? onReviewByMerchant;
   final bool busy;
 
   @override
@@ -40,7 +42,13 @@ class ReviewQueueBanner extends StatelessWidget {
               spacing: 8,
               runSpacing: 8,
               children: [
-                FilledButton(
+                if (onReviewByMerchant != null)
+                  FilledButton.icon(
+                    onPressed: onReviewByMerchant,
+                    icon: const Icon(Icons.bolt, size: 18),
+                    label: const Text('Review by merchant (fastest)'),
+                  ),
+                OutlinedButton(
                   onPressed: onShowQueue,
                   child: const Text('Show uncategorised list'),
                 ),

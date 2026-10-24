@@ -8,6 +8,7 @@ import '../../core/utils/format_inr.dart';
 import '../../core/widgets/empty_state.dart';
 import '../../core/widgets/month_chips.dart';
 import '../../core/widgets/page_header.dart';
+import '../categories/category_picker.dart';
 
 class BudgetsPage extends StatefulWidget {
   const BudgetsPage({super.key});
@@ -45,19 +46,20 @@ class _BudgetsPageState extends State<BudgetsPage> {
     final limit = TextEditingController();
     final ok = await showDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
+      builder: (ctx) => StatefulBuilder(builder: (ctx, setS) => AlertDialog(
         title: const Text('Set monthly budget'),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            DropdownButtonFormField<String>(
-              initialValue: catId,
-              decoration: const InputDecoration(labelText: 'Category'),
-              items: [
-                for (final c in _categories)
-                  DropdownMenuItem(value: c['id'] as String, child: Text('${c['name']}')),
-              ],
-              onChanged: (v) => catId = v!,
+            CategoryPickerField(
+              categories: _categories,
+              kind: 'expense',
+              selectedId: catId,
+              onPicked: (c, created) => setS(() {
+                if (c == null) return;
+                if (created) _categories = [..._categories, c];
+                catId = c['id'] as String;
+              }),
             ),
             const SizedBox(height: 12),
             TextField(
@@ -83,7 +85,7 @@ class _BudgetsPageState extends State<BudgetsPage> {
             child: const Text('Save'),
           ),
         ],
-      ),
+      )),
     );
     if (ok == true) _load();
   }

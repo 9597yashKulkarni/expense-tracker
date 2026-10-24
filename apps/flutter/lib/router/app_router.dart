@@ -9,6 +9,8 @@ import '../features/accounts/accounts_page.dart';
 import '../features/auth/login_page.dart';
 import '../features/auth/register_page.dart';
 import '../features/budgets/budgets_page.dart';
+import '../features/categories/categories_page.dart';
+import '../features/categories/review_merchants_page.dart';
 import '../features/dashboard/dashboard_page.dart';
 import '../features/household/household_page.dart';
 import '../features/net_worth/net_worth_page.dart';
@@ -63,6 +65,8 @@ GoRouter createRouter(AuthState auth) {
           GoRoute(path: '/net-worth', builder: (_, _) => const NetWorthPage()),
           GoRoute(path: '/import', builder: (_, _) => const ImportPage()),
           GoRoute(path: '/rules', builder: (_, _) => const RulesPage()),
+          GoRoute(path: '/categories', builder: (_, _) => const CategoriesPage()),
+          GoRoute(path: '/review-merchants', builder: (_, _) => const ReviewMerchantsPage()),
         ],
       ),
     ],

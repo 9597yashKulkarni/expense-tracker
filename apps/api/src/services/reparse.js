@@ -1,6 +1,7 @@
 import { pool } from '../db.js';
 import { resolveCategory } from './categorize.js';
 import { makeTransactionDedupeKey } from './dedupe.js';
+import { merchantKey } from './merchant.js';
 import { inferParserBank, balanceCandidatesFromRaw, rederiveRow, PARSER_VERSION } from './parsers/reparseRow.js';
 
 const MAX_PREVIEW = 500;
@@ -262,7 +263,7 @@ export async function runReparse({ userId, accountId, from, to, dryRun = true, i
             `UPDATE transactions
                 SET booked_at = $3, amount = $4, direction = $5, payee = $6, dedupe_key = $7,
                     category_id = $8, needs_review = $9,
-                    parser_bank = $10, parser_version = $11, prev_balance = $12
+                    parser_bank = $10, parser_version = $11, prev_balance = $12, merchant_key = $13
               WHERE id = $1 AND user_id = $2`,
             [
               row.id,
@@ -277,6 +278,7 @@ export async function runReparse({ userId, accountId, from, to, dryRun = true, i
               ev.stamp.bank,
               PARSER_VERSION,
               ev.stamp.prevBalance,
+              merchantKey(ev.next.payee, row.raw_text),
             ],
           );
           await client.query(

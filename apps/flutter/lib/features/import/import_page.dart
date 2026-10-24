@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/api/api_client.dart';
@@ -538,6 +539,15 @@ class _ImportPageState extends State<ImportPage>
               Text(
                 '${r['needsReview']} still need categories — open Transactions and tap “Apply saved category rules”, or pick a category on each row.',
                 style: Theme.of(context).textTheme.bodySmall,
+              ),
+              const SizedBox(height: 10),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: FilledButton.icon(
+                  onPressed: () => context.push('/review-merchants'),
+                  icon: const Icon(Icons.bolt, size: 18),
+                  label: Text('Review ${r['needsReview']} uncategorised by merchant'),
+                ),
               ),
             ],
           ],

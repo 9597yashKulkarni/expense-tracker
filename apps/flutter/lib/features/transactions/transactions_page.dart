@@ -13,6 +13,7 @@ import '../../core/widgets/page_header.dart';
 import '../../core/widgets/page_section.dart';
 import '../../core/widgets/period_bar.dart';
 import '../../core/widgets/transaction_row_card.dart';
+import '../categories/category_picker.dart';
 import 'transaction_labels.dart';
 
 class TransactionsPage extends StatefulWidget {
@@ -182,10 +183,12 @@ class _TransactionsPageState extends State<TransactionsPage> {
   Future<void> _fixCategory(Map<String, dynamic> t) async {
     String? catId = t['categoryId'] as String?;
     var createRule = false;
+    var applyToSimilar = true;
     final debit = t['direction'] == 'debit';
-    final categoryChoices =
-        _categories.where((c) => c['kind'] == (debit ? 'expense' : 'income')).toList();
-    final ok = await showDialog<bool>(
+    final kind = debit ? 'expense' : 'income';
+    final messenger = ScaffoldMessenger.of(context);
+    final api = context.read<ApiClient>();
+    final similar = await showDialog<int>(
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setS) {
@@ -193,52 +196,68 @@ class _TransactionsPageState extends State<TransactionsPage> {
             title: const Text('Assign budget category'),
             content: SizedBox(
               width: 420,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Text(
-                    formatPayeeLabel(t['payee'], maxLen: 100),
-                    style: Theme.of(ctx).textTheme.titleSmall,
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    '${directionLabel(t['direction'] as String)} · ${formatInr(t['amount'])} · ${'${t['bookedAt']}'.split('T').first}',
-                    style: Theme.of(ctx).textTheme.bodySmall,
-                  ),
-                  const SizedBox(height: 12),
-                  Text(
-                    'This groups the transaction in budgets and “spend by category”. '
-                    'Optional: remember the rule for similar bank descriptions.',
-                    style: Theme.of(ctx).textTheme.bodySmall?.copyWith(
-                          color: Theme.of(ctx).colorScheme.onSurfaceVariant,
-                        ),
-                  ),
-                  const SizedBox(height: 16),
-                  DropdownButtonFormField<String?>(
-                    initialValue: catId,
-                    decoration: InputDecoration(
-                      labelText: 'Budget category',
-                      helperText: debit ? 'Used for expense budgets' : 'Use Salary / Other income for credits',
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Text(
+                      formatPayeeLabel(t['payee'], maxLen: 100),
+                      style: Theme.of(ctx).textTheme.titleSmall,
                     ),
-                    items: [
-                      const DropdownMenuItem(value: null, child: Text('— Still uncategorised —')),
-                      for (final c in categoryChoices)
-                        DropdownMenuItem(
-                          value: c['id'] as String,
-                          child: Text('${c['icon'] ?? ''} ${c['name']}'),
-                        ),
-                    ],
-                    onChanged: (v) => setS(() => catId = v),
-                  ),
-                  CheckboxListTile(
-                    contentPadding: EdgeInsets.zero,
-                    title: const Text('Remember: auto-categorise similar descriptions'),
-                    subtitle: const Text('Creates a rule from this payee text'),
-                    value: createRule,
-                    onChanged: (v) => setS(() => createRule = v ?? false),
-                  ),
-                ],
+                    const SizedBox(height: 4),
+                    Text(
+                      '${directionLabel(t['direction'] as String)} · ${formatInr(t['amount'])} · ${'${t['bookedAt']}'.split('T').first}',
+                      style: Theme.of(ctx).textTheme.bodySmall,
+                    ),
+                    const SizedBox(height: 12),
+                    Text(
+                      'This groups the transaction in budgets and “spend by category”.',
+                      style: Theme.of(ctx).textTheme.bodySmall?.copyWith(
+                            color: Theme.of(ctx).colorScheme.onSurfaceVariant,
+                          ),
+                    ),
+                    const SizedBox(height: 16),
+                    CategoryPickerField(
+                      categories: _categories,
+                      kind: kind,
+                      selectedId: catId,
+                      label: 'Budget category',
+                      helperText: debit ? 'Used for expense budgets' : 'Use Salary / Other income for credits',
+                      noneLabel: '— Still uncategorised —',
+                      onPicked: (c, created) => setS(() {
+                        if (created && c != null) _categories = [..._categories, c];
+                        catId = c?['id'] as String?;
+                      }),
+                    ),
+                    CheckboxListTile(
+                      contentPadding: EdgeInsets.zero,
+                      controlAffinity: ListTileControlAffinity.leading,
+                      title: const Text('Also categorise other uncategorised transactions from the same merchant'),
+                      value: applyToSimilar,
+                      onChanged: (v) => setS(() => applyToSimilar = v ?? true),
+                    ),
+                    CheckboxListTile(
+                      contentPadding: EdgeInsets.zero,
+                      controlAffinity: ListTileControlAffinity.leading,
+                      title: const Text('Remember: auto-categorise similar descriptions'),
+                      subtitle: const Text('Creates a rule from this payee text'),
+                      value: createRule,
+                      onChanged: (v) => setS(() => createRule = v ?? false),
+                    ),
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: TextButton.icon(
+                        onPressed: () {
+                          Navigator.pop(ctx);
+                          context.push('/categories');
+                        },
+                        icon: const Icon(Icons.category_outlined, size: 18),
+                        label: const Text('Manage categories'),
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
             actions: [
@@ -246,11 +265,12 @@ class _TransactionsPageState extends State<TransactionsPage> {
               FilledButton(
                 onPressed: () async {
                   try {
-                    await context.read<ApiClient>().patch('/transactions/${t['id']}/category', {
+                    final res = await api.patch('/transactions/${t['id']}/category', {
                       'categoryId': catId,
                       'createRule': createRule,
+                      'applyToSimilar': applyToSimilar,
                     });
-                    if (ctx.mounted) Navigator.pop(ctx, true);
+                    if (ctx.mounted) Navigator.pop(ctx, (res['similarUpdated'] as num?)?.toInt() ?? 0);
                   } catch (e) {
                     if (ctx.mounted) {
                       ScaffoldMessenger.of(ctx).showSnackBar(SnackBar(content: Text(e.toString())));
@@ -264,7 +284,14 @@ class _TransactionsPageState extends State<TransactionsPage> {
         },
       ),
     );
-    if (ok == true) _load();
+    if (similar != null) {
+      if (similar > 0) {
+        messenger.showSnackBar(SnackBar(
+          content: Text('Saved. $similar other transaction${similar == 1 ? '' : 's'} from the same merchant also categorised.'),
+        ));
+      }
+      _load();
+    }
   }
 
   @override
@@ -298,6 +325,7 @@ class _TransactionsPageState extends State<TransactionsPage> {
               _load();
             },
             onAutoCategorise: _autoCategorise,
+            onReviewByMerchant: () => context.push('/review-merchants'),
           ),
           if (_categoryId != null && _categoryName != null && !_reviewOnly)
             Padding(
@@ -407,6 +435,7 @@ class _AddTransactionDialog extends StatefulWidget {
 class _AddTransactionDialogState extends State<_AddTransactionDialog> {
   late String _accountId = widget.accounts.first['id'] as String;
   String? _categoryId;
+  late List<dynamic> _cats = widget.categories;
   final _amount = TextEditingController();
   final _payee = TextEditingController();
   DateTime _date = DateTime.now();
@@ -510,16 +539,16 @@ class _AddTransactionDialogState extends State<_AddTransactionDialog> {
         const SizedBox(height: 12),
         TextField(controller: _payee, decoration: const InputDecoration(labelText: 'Payee / note')),
         const SizedBox(height: 12),
-        DropdownButtonFormField<String?>(
+        CategoryPickerField(
           key: ValueKey(_direction),
-          initialValue: _categoryId,
-          decoration: const InputDecoration(labelText: 'Category'),
-          items: [
-            const DropdownMenuItem(value: null, child: Text('Uncategorized')),
-            for (final c in widget.categories.where((c) => c['kind'] == (_direction == 'debit' ? 'expense' : 'income')))
-              DropdownMenuItem(value: c['id'] as String, child: Text('${c['icon'] ?? ''} ${c['name']}')),
-          ],
-          onChanged: (v) => setState(() => _categoryId = v),
+          categories: _cats,
+          kind: _direction == 'debit' ? 'expense' : 'income',
+          selectedId: _categoryId,
+          noneLabel: 'Uncategorized',
+          onPicked: (c, created) => setState(() {
+            if (created && c != null) _cats = [..._cats, c];
+            _categoryId = c?['id'] as String?;
+          }),
         ),
         if (_error != null)
           Padding(

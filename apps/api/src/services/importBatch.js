@@ -1,5 +1,6 @@
 import { query } from '../db.js';
 import { fingerprintFromRow } from './dedupe.js';
+import { createCategorizeContext } from './categorize.js';
 import { insertTransaction } from './insertTransaction.js';
 import { isPlausibleTxnAmount } from './parsers/rowUtils.js';
 
@@ -83,6 +84,7 @@ export async function importStatementBatch({
   let rejected = 0;
   let lastFingerprint = watermark;
   const parserMeta = [];
+  const categorizeCtx = createCategorizeContext(userId, { bulk: true });
 
   for (const row of slice) {
     if (!isPlausibleTxnAmount(row.amount)) {
@@ -95,6 +97,7 @@ export async function importStatementBatch({
       accountId,
       categoryId: carriedCategory,
       occurrence: row.occurrence,
+      categorizeCtx,
       bookedAt: row.bookedAt,
       amount: row.amount,
       direction: row.direction,

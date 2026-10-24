@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { query } from '../db.js';
 import { requireAuth } from '../middleware/auth.js';
-import { resolveCategory } from '../services/categorize.js';
+import { createCategorizeContext, resolveCategoryDetailed } from '../services/categorize.js';
 
 const router = Router();
 
@@ -72,8 +72,10 @@ router.post('/apply-all', requireAuth, async (req, res) => {
   );
   let updated = 0;
   let unchanged = 0;
+  const bySource = { rule: 0, history: 0, heuristic: 0 };
+  const ctx = createCategorizeContext(req.userId, { bulk: true });
   for (const t of result.rows) {
-    const categoryId = await resolveCategory(
+    const { categoryId, source } = await resolveCategoryDetailed(
       req.userId,
       {
         payee: t.payee,
@@ -81,6 +83,7 @@ router.post('/apply-all', requireAuth, async (req, res) => {
         rawText: t.raw_text,
       },
       t.direction,
+      ctx,
     );
     if (!categoryId) {
       unchanged += 1;
@@ -100,8 +103,9 @@ router.post('/apply-all', requireAuth, async (req, res) => {
       [t.id, req.userId, categoryId],
     );
     updated += 1;
+    bySource[source] += 1;
   }
-  res.json({ scanned: result.rows.length, updated, unchanged });
+  res.json({ scanned: result.rows.length, updated, unchanged, bySource });
 });
 
 router.delete('/:id', requireAuth, async (req, res) => {
