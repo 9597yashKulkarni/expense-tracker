@@ -379,7 +379,9 @@ class _MerchantCard extends StatelessWidget {
               const SizedBox(height: 10),
               ActionChip(
                 avatar: const Icon(Icons.swap_horiz, size: 16),
-                label: Text('Looks like a transfer from ${hint['name']} - mark $countLabel as transfers'),
+                label: Text(hint['kind'] == 'match'
+                    ? 'Looks like a self transfer (${hint['name']}) - mark $countLabel as transfers'
+                    : 'Looks like a transfer from ${hint['name']} - mark $countLabel as transfers'),
                 onPressed: busy ? null : onMarkTransfers,
               ),
             ],

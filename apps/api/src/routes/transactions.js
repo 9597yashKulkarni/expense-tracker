@@ -7,7 +7,7 @@ import { createCategorizeContext, resolveCategory, resolveCategoryDetailed } fro
 import { isUsableMerchantKey, merchantKey, merchantLabel } from '../services/merchant.js';
 import { assertCategoryMatchesDirection } from '../services/categoryValidation.js';
 import { periodClause, resolvePeriod } from '../services/period.js';
-import { householdIdOf, loadNameHints, matchNameHint, pairMerchantGroup } from '../services/transfers.js';
+import { getTransferSuggestions, householdIdOf, loadNameHints, matchNameHint, pairMerchantGroup, runTransferDetection } from '../services/transfers.js';
 import { sharedAccountsSql } from '../services/householdCore.js';
 
 /** Lateral join giving the linked partner row (own, or in a household-shared account and not personal). */
@@ -86,19 +86,24 @@ router.get('/', requireAuth, async (req, res) => {
 
 router.get('/review-count', requireAuth, async (req, res) => {
   const result = await query(
-    'SELECT COUNT(*)::int AS count FROM transactions WHERE user_id = $1 AND needs_review = true',
+    'SELECT COUNT(*)::int AS count FROM transactions WHERE user_id = $1 AND needs_review = true AND is_transfer = false',
     [req.userId],
   );
   res.json({ count: result.rows[0].count });
 });
 
 router.get('/review-groups', requireAuth, async (req, res) => {
+  try {
+    await runTransferDetection(req.userId);
+  } catch (e) {
+    console.error('transfer detection failed', e.message);
+  }
   const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 50, 1), 200);
   const rows = await query(
     `SELECT id, payee, note, raw_text, direction, amount, booked_at, COALESCE(merchant_key, '') AS merchant_key,
             (SELECT CASE WHEN fa.institution IS NULL OR fa.institution = '' OR position(lower(fa.institution) in lower(fa.name)) > 0 THEN fa.name ELSE fa.institution || ' ' || fa.name END FROM financial_accounts fa WHERE fa.id = transactions.account_id) AS account_name
      FROM transactions
-     WHERE user_id = $1 AND (needs_review = true OR category_id IS NULL)
+     WHERE user_id = $1 AND (needs_review = true OR category_id IS NULL) AND is_transfer = false
      ORDER BY booked_at DESC, created_at DESC`,
     [req.userId],
   );
@@ -108,10 +113,11 @@ router.get('/review-groups', requireAuth, async (req, res) => {
     const gk = `${key}|${t.direction}`;
     let g = groups.get(gk);
     if (!g) {
-      g = { merchantKey: key, direction: t.direction, count: 0, totalDebit: 0, totalCredit: 0, sampleRow: t, accounts: new Set() };
+      g = { merchantKey: key, direction: t.direction, count: 0, totalDebit: 0, totalCredit: 0, sampleRow: t, accounts: new Set(), ids: [] };
       groups.set(gk, g);
     }
     g.count += 1;
+    g.ids.push(t.id);
     if (t.account_name) g.accounts.add(t.account_name);
     if (t.direction === 'debit') g.totalDebit += Number(t.amount);
     else g.totalCredit += Number(t.amount);
@@ -120,6 +126,16 @@ router.get('/review-groups', requireAuth, async (req, res) => {
     .sort((a, b) => b.count - a.count || b.totalDebit + b.totalCredit - (a.totalDebit + a.totalCredit))
     .slice(0, limit);
 
+  const matched = new Set();
+  try {
+    const sug = await getTransferSuggestions(req.userId);
+    for (const p of sug.pairs) {
+      if (p.debit.mine) matched.add(p.debit.id);
+      if (p.credit.mine) matched.add(p.credit.id);
+    }
+  } catch (e) {
+    console.error('transfer suggestions failed', e.message);
+  }
   const ctx = createCategorizeContext(req.userId, { bulk: true });
   const names = await query('SELECT id, name FROM categories WHERE user_id = $1', [req.userId]);
   const nameById = new Map(names.rows.map((c) => [c.id, c.name]));
@@ -146,7 +162,9 @@ router.get('/review-groups', requireAuth, async (req, res) => {
       suggestedCategoryName: sug.categoryId ? nameById.get(sug.categoryId) ?? null : null,
       transferHint: (() => {
         const h = matchNameHint({ payee: t.payee, note: t.note }, nameHints);
-        return h ? { name: h.label, kind: h.kind } : null;
+        if (h) return { name: h.label, kind: h.kind };
+        const n = g.ids.filter((id) => matched.has(id)).length;
+        return n > 0 ? { name: `${n} of ${g.count} have a same-amount entry in another account`, kind: 'match' } : null;
       })(),
       suggestionSource: sug.categoryId ? (sug.source === 'heuristic' ? 'heuristic' : 'history') : null,
     });
