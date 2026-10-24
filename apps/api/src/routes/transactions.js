@@ -78,7 +78,8 @@ router.get('/review-count', requireAuth, async (req, res) => {
 router.get('/review-groups', requireAuth, async (req, res) => {
   const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 50, 1), 200);
   const rows = await query(
-    `SELECT id, payee, note, raw_text, direction, amount, booked_at, COALESCE(merchant_key, '') AS merchant_key
+    `SELECT id, payee, note, raw_text, direction, amount, booked_at, COALESCE(merchant_key, '') AS merchant_key,
+            (SELECT fa.name FROM financial_accounts fa WHERE fa.id = transactions.account_id) AS account_name
      FROM transactions
      WHERE user_id = $1 AND (needs_review = true OR category_id IS NULL)
      ORDER BY booked_at DESC, created_at DESC`,
@@ -90,10 +91,11 @@ router.get('/review-groups', requireAuth, async (req, res) => {
     const gk = `${key}|${t.direction}`;
     let g = groups.get(gk);
     if (!g) {
-      g = { merchantKey: key, direction: t.direction, count: 0, totalDebit: 0, totalCredit: 0, sampleRow: t };
+      g = { merchantKey: key, direction: t.direction, count: 0, totalDebit: 0, totalCredit: 0, sampleRow: t, accounts: new Set() };
       groups.set(gk, g);
     }
     g.count += 1;
+    if (t.account_name) g.accounts.add(t.account_name);
     if (t.direction === 'debit') g.totalDebit += Number(t.amount);
     else g.totalCredit += Number(t.amount);
   }
@@ -120,7 +122,8 @@ router.get('/review-groups', requireAuth, async (req, res) => {
       totalDebit: Math.round(g.totalDebit * 100) / 100,
       totalCredit: Math.round(g.totalCredit * 100) / 100,
       direction: g.direction,
-      sample: { payee: t.payee, bookedAt: t.booked_at, amount: Number(t.amount) },
+      sample: { payee: t.payee, bookedAt: t.booked_at, amount: Number(t.amount), accountName: t.account_name ?? null },
+      accountNames: [...g.accounts],
       suggestedCategoryId: sug.categoryId,
       suggestedCategoryName: sug.categoryId ? nameById.get(sug.categoryId) ?? null : null,
       suggestionSource: sug.categoryId ? (sug.source === 'heuristic' ? 'heuristic' : 'history') : null,

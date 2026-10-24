@@ -298,8 +298,9 @@ class _MerchantCard extends StatelessWidget {
               Padding(
                 padding: const EdgeInsets.only(top: 2),
                 child: Text(
-                  'e.g. ${'${sample['bookedAt']}'.split('T').first} · ${sample['payee'] ?? ''} · ${formatInr(sample['amount'])}',
-                  maxLines: 1,
+                  'e.g. ${'${sample['bookedAt']}'.split('T').first} · ${sample['payee'] ?? ''} · ${formatInr(sample['amount'])}'
+                  '${(entry.group['accountNames'] as List?)?.isNotEmpty == true ? ' · ${(entry.group['accountNames'] as List).join(', ')}' : ''}',
+                  maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant),
                 ),
