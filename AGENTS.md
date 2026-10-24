@@ -6,7 +6,7 @@ Read this first when starting a new chat in this workspace. It carries the conte
 
 A personal / household expense tracker for India (INR). Node/Express API + PostgreSQL, Flutter client for web and Android (iOS scaffolded). It started inside another repo and was extracted into this standalone repo at `/Users/yashkul/expense-tracker` with full history. No git remote is configured yet.
 
-- Owner: Yash. Main data source today is Standard Chartered (SCBL) savings-account PDF statements, plus Excel/CSV and forwarded bank-alert emails.
+- Owner: Yash. Main data source today is Standard Chartered (SCBL) savings-account PDF statements, plus Excel/CSV and forwarded bank-alert emails. Household sharing and an investments hub (CAS / broker import, AMFI NAVs) were added in commit `1c21c1f`.
 - Not applicable here: the global Cursor rules about CDN3/`three.css`, Octane, Jenkins, SharePoint, etc. belong to other projects. This is a Flutter project; style it with Flutter widgets and the theme in `apps/flutter/lib/core/theme/`.
 
 ## Standing instructions from the user
@@ -31,8 +31,11 @@ cd apps/flutter
 flutter build web --release --pwa-strategy=none
 python3 tool/serve_web.py 8088        # open http://127.0.0.1:8088
 
+# Migrations: no runner. init.sql only has the schema through 004; apply 005, 006, 007 by hand as the DB owner:
+#   psql -d expense_tracker -f apps/api/db/005_household.sql   (then 006_investments.sql, 007_parser_metadata.sql)
+
 # Tests (needs Node 18+; the default shell node may be v14 - use the nvm v22 one)
-cd apps/api && npm run test           # node --test, no DB needed
+cd apps/api && npm run test           # node --test, 120 tests; household.live.test.js needs the API on :4000 and self-skips without it
 cd apps/flutter && flutter analyze lib && flutter test
 ```
 
@@ -55,7 +58,8 @@ There is no `tmux`. To look at the real UI, register a temporary user through th
 apps/api/src
   index.js                 Express app, CORS (exposes X-Total-Count), routes mounted at /auth, /accounts, ...
   routes/                  auth, accounts, categories, categoryRules, transactions, dashboard,
-                           budgets, holdings, imports, me, webhooks (inbound email)
+                           budgets, holdings, imports, reparse (POST /imports/reparse), household,
+                           investments, me, webhooks (inbound email)
   services/
     period.js              resolvePeriod / periodClause: ?period=month|year|all + month=YYYY-MM / year=YYYY
     importBatch.js         batch import: sort, occurrence index, watermark, replace mode, insert
@@ -64,12 +68,22 @@ apps/api/src
     categorize.js          user rules (direction-aware via category kind) -> heuristics -> null (needs review)
     categoryHeuristics.js  built-in keyword -> category slug (kind must match direction)
     categoryValidation.js  debit -> expense category, credit -> income category
-    parsers/               pdfParser, scbParser (header/column + balance-chain), excelParser, emailParser, rowUtils
+    parsers/               pdfParser (detect bank -> header-driven parse -> legacy line fallback), balanceChain (shared
+                           engine for HDFC/ICICI/SBI/Axis/Kotak), bankFormats (layouts + detectBanks), scbParser,
+                           excelParser, emailParser, rowUtils, narration, summary (upload preview), reparseRow
+    reparse.js             re-derive stored rows from raw_text (dry run by default, trusted results only)
+    householdCore/Service/Views.js   household rules (sharedAccountsSql consent), membership + invites, merged views
+    investments/           casParser, brokerParser, navRefresh (AMFI), holdingsImport (idempotent via import_key),
+                           pdfText (pdfjs-dist, password PDFs), common
+  db/                      init.sql (through 004) + 002..007 migrations applied by hand; db.js returns DATE as 'YYYY-MM-DD'
 apps/flutter/lib
   core/                    api client, auth state, theme, layout (adaptive_shell, breakpoints), models/period.dart,
                            widgets (period_bar, page_header, category_breakdown_list, transaction_row_card, ...)
-  features/                dashboard, transactions, import, accounts, budgets, rules, net_worth, auth
+  features/                dashboard, transactions, import (bank file, email, re-check tabs), accounts (share switch),
+                           budgets, rules, net_worth (= Investments hub), household (5 sections), auth
   router/app_router.dart   go_router: ShellRoute with sidebar; /transactions reads period/category from the query
+  compact (<840px) nav     _CompactNav: Dashboard, Transactions, Import + a "More" bottom sheet (Accounts, Budgets,
+                           Household, Rules, Net worth); wider layouts keep the full side nav
 ```
 
 Key behaviours worth remembering:
@@ -78,21 +92,28 @@ Key behaviours worth remembering:
 - **Dedupe:** unique on `(user_id, dedupe_key)`; the key includes the amount. Identical rows inside one file get an occurrence suffix so legitimate lookalikes are kept; re-importing the same file is idempotent.
 - **Replace import:** `replace=true` on the PDF/Excel upload deletes that account's `source='statement'` rows between the file's first and last date, carries categories over by date|direction|payee, and re-imports. Use it to correct rows parsed by an older parser.
 - **SCB PDF parsing:** header-driven; the amount is the suffix candidate nearest to the running-balance movement (tolerance max(0.05, 3.5 %)); if none fits, the balance movement itself is used; an unreadable row resets the running balance so neighbours are not corrupted. Direction comes from the balance movement.
+- **Other banks (HDFC, ICICI, SBI, Axis, Kotak):** one shared engine (`balanceChain.js`) validates `|balance - previous balance|` to the paisa; the per-bank file only describes the layout. `detectBanks` scores brand text (+1) and table header (+2); a candidate is accepted with its header (1+ rows) or with branding only when at least 3 rows validate. Each row records `confidence` (`chain`, `movement`, `printed`, `column`; spreadsheets add `explicit`, legacy rows `heuristic`) and the dry run returns a `summary` (bank, confidence, balance check, reconciliation, warnings) that the Import page shows before saving.
+- **Re-parse:** rows keep `raw_text` plus `parser_bank`, `parser_version` (2) and `prev_balance` (migration 007). `POST /imports/reparse` is a dry run unless `dryRun: false`; it applies only chain-validated, explicit-column or email re-reads, never touches manual rows, keeps categories unless the kind no longer fits the direction, and reports dedupe collisions instead of forcing them. Rows from before 007 are recognised only by the shape of their raw text.
+- **Household:** max 6 members, one household per user; invite codes like `ABCD-EFGH` are single use and valid 7 days. An account is visible to the household only when `share_with_household` is on, `household_id` matches **and** its owner is a current member (`sharedAccountsSql`, the one place that decides this). `household_id` is derived server-side from membership, never from client input. Household views are read-only; budgets are keyed by category slug and only the owner can write them.
+- **Investments:** CAS PDFs (CAMS/KFintech, NSDL/CDSL) go through `pdfjs-dist` so a password can be supplied (`PDF_PASSWORD_REQUIRED` / `PDF_PASSWORD_INCORRECT`); broker files cover Zerodha, Groww, Upstox, ICICI Direct, HDFC Securities and a generic table. Import is idempotent (`holdings.import_key`, update never delete, manual rows adopted). Only **mutual funds** refresh prices (AMFI NAVAll, cached 3 h); there is **no stock/ETF quote source**.
+- **Dates:** `DATE` columns are `'YYYY-MM-DD'` strings (pg type parser in `db.js`); do not turn them into `Date` objects server-side (that caused the IST one-day-early bug).
 - **Periods:** dashboard defaults to the current month; transactions default to unbounded when called without parameters via the API, and to the current month in the Flutter page. Budgets are month-only.
 - **Pagination:** `GET /transactions?limit=&offset=` plus the `X-Total-Count` header; the Flutter list has "Load more".
 - **Review queue:** the "uncategorised only" view spans all dates on purpose.
 
 ## Priorities (set by the user on 2026-10-24)
 
-1. **First priority (MVP in progress):** re-parse job from stored raw text, more bank statement formats (HDFC, ICICI, SBI, Axis, Kotak), Phase 3 household (create/join/invites, per-account share consent, merged spending dashboard, merged net worth, optional household budgets), Phase 4 investments (CAS PDF import, manual NAV/price refresh, broker holdings import).
+1. **First priority (MVP built in `1c21c1f`, unverified on real documents):** re-parse job from stored raw text, more bank statement formats (HDFC, ICICI, SBI, Axis, Kotak), Phase 3 household (create/join/invites, per-account share consent, merged spending dashboard, merged net worth, optional household budgets), Phase 4 investments (CAS PDF import, manual NAV/price refresh, broker holdings import). Everything is covered by synthetic fixtures and tests (120 passing); none of the non-SCB bank layouts, CAS layouts or broker exports has been run on a real file. Ask the user to try real files and report mismatches.
 2. **Second priority:** production readiness (Phase 5), Account Aggregator (Phase 6), monetisation.
-3. **Dropped for now:** Android SMS ingestion (the user wants iOS parity and iOS cannot read SMS). Email forwarding and statement upload are the ingestion paths.
+3. **Dropped for now:** Android SMS ingestion (dropped for now - iOS cannot read SMS and the user wants iOS parity). Email forwarding and statement upload are the ingestion paths.
 
 ## Open items / ideas
 
 See `docs/IMPLEMENTATION.md` §6 (roadmap) and §9 (open decisions, known issues). Still open at the time of writing:
 
-- SCB parser depends on the table header text; real-world layouts of other banks/CAS files could not be checked without sample documents (parsers are built from known public layouts and synthetic fixtures; ask the user to try real files and report mismatches).
+- SCB parser depends on the table header text; real-world layouts of other banks/CAS files could not be checked without sample documents (parsers are built from known public layouts and synthetic fixtures; ask the user to try real files and report mismatches). Specifically unverified: the HDFC/ICICI/SBI/Axis layouts and how `pdf-parse` emits them, the Kotak header words (assumed), the CAMS/KFintech and NSDL/CDSL CAS layouts, the CAS password convention (PAN and date of birth, assumed; only a self-made encrypted PDF was tested) and the broker export headers. The AMFI NAV download was verified once for real (it redirects to `portal.amfiindia.com` and uses the 8-column layout).
+- No stock/ETF price source: only mutual funds refresh (AMFI), so stock and ETF values go stale until the next broker import or a manual edit.
+- The Flutter household and investments screens, the compact "More" nav and the re-check tab were not built or visually verified in the documentation pass; use the headless UI check before relying on them.
 - Production hardening (rate limits, backups, TLS, encryption at rest), optional Account Aggregator.
 - No git remote yet for this repo; add one before pushing.
 - The old branch `cursor/expense-tracker-2c67` still exists on the original GitLab repo (`personal-daily-dashboard`) with the pre-extraction history.
