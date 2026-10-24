@@ -10,10 +10,10 @@ import { closingBalanceFromRows } from '../src/services/balances.js';
 
 const row = (id, accountId, bookedAt, amount, direction, extra = {}) => ({ id, accountId, bookedAt, amount, direction, ...extra });
 
-test('pairs opposite rows in different accounts within 2 days', () => {
+test('pairs opposite rows in different accounts within 1 day', () => {
   const pairs = detectTransferPairs([
     row('d1', 'A', '2026-10-01', 5000, 'debit'),
-    row('c1', 'B', '2026-10-03', 5000, 'credit'),
+    row('c1', 'B', '2026-10-02', 5000, 'credit'),
   ]);
   assert.deepEqual(pairs.map((p) => [p.debitId, p.creditId]), [['d1', 'c1']]);
 });
@@ -22,11 +22,11 @@ test('does not pair same account, same direction, other amount or beyond window'
   assert.equal(detectTransferPairs([row('d', 'A', '2026-10-01', 100, 'debit'), row('c', 'A', '2026-10-01', 100, 'credit')]).length, 0);
   assert.equal(detectTransferPairs([row('d', 'A', '2026-10-01', 100, 'debit'), row('c', 'B', '2026-10-01', 100, 'debit')]).length, 0);
   assert.equal(detectTransferPairs([row('d', 'A', '2026-10-01', 100, 'debit'), row('c', 'B', '2026-10-01', 100.5, 'credit')]).length, 0);
-  assert.equal(detectTransferPairs([row('d', 'A', '2026-10-01', 100, 'debit'), row('c', 'B', '2026-10-04', 100, 'credit')]).length, 0);
+  assert.equal(detectTransferPairs([row('d', 'A', '2026-10-01', 100, 'debit'), row('c', 'B', '2026-10-03', 100, 'credit')]).length, 0);
 });
 
 test('month boundary dates are compared as real days', () => {
-  assert.equal(detectTransferPairs([row('d', 'A', '2026-09-30', 10, 'debit'), row('c', 'B', '2026-10-02', 10, 'credit')]).length, 1);
+  assert.equal(detectTransferPairs([row('d', 'A', '2026-09-30', 10, 'debit'), row('c', 'B', '2026-10-01', 10, 'credit')]).length, 1);
 });
 
 test('ambiguous candidates in different accounts are not auto-paired but suggested', () => {
@@ -67,15 +67,15 @@ test('already paired or manually decided rows are skipped', () => {
   assert.equal(detectTransferPairs(rows).length, 0);
 });
 
-test('suggestions: 3-5 day gap and one-sided self-transfer narration', () => {
+test('suggestions: 2-3 day gap and one-sided self-transfer narration', () => {
   const s = suggestTransfers([
     row('d', 'A', '2026-10-01', 300, 'debit'),
-    row('c', 'B', '2026-10-05', 300, 'credit'),
+    row('c', 'B', '2026-10-04', 300, 'credit'),
     row('x', 'A', '2026-10-09', 1234, 'debit', { payee: 'NEFT to own account' }),
     row('y', 'A', '2026-10-10', 77, 'debit', { payee: 'Swiggy' }),
   ]);
   assert.equal(s.pairs.length, 1);
-  assert.equal(s.pairs[0].days, 4);
+  assert.equal(s.pairs[0].days, 3);
   assert.deepEqual(s.singles.map((x) => x.txnId), ['x']);
   assert.equal(acceptableSuggestions(s.pairs).length, 1);
 });

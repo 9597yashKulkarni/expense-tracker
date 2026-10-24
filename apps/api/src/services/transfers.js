@@ -2,8 +2,8 @@ import { randomUUID } from 'node:crypto';
 import { query } from '../db.js';
 import { sharedAccountsSql } from './householdCore.js';
 
-export const AUTO_WINDOW_DAYS = 2;
-export const SUGGEST_WINDOW_DAYS = 5;
+export const AUTO_WINDOW_DAYS = 1;
+export const SUGGEST_WINDOW_DAYS = 3;
 
 const SELF_TRANSFER_RE =
   /\b(own\s+a\/?c|own\s+account|self\s+transfer|transfer\s+to\s+self|to\s+self|a\/?c\s+to\s+a\/?c|account\s+to\s+account|between\s+own|inter\s*account)\b/i;
@@ -32,6 +32,8 @@ export function isPairable(row) {
  * Edge rule for household pairing: rows of one user always match; rows of different users only when
  * both of their accounts are shared with the household (`shared`). Rows without userId are one pool.
  */
+export const sameUserOnly = (a, b) => a.userId === b.userId;
+
 export function crossUserOk(a, b) {
   if (a.userId === b.userId) return true;
   return a.shared === true && b.shared === true;
@@ -138,7 +140,7 @@ export function detectTransferPairs(rows, { windowDays = AUTO_WINDOW_DAYS, edgeO
  */
 export function suggestTransfers(rows, { windowDays = SUGGEST_WINDOW_DAYS, edgeOk = crossUserOk, names = [], mineOnly = null } = {}) {
   const pairable = rows.filter(isPairable);
-  const auto = new Set(detectTransferPairs(pairable, { edgeOk }).flatMap((p) => [p.debitId, p.creditId]));
+  const auto = new Set(detectTransferPairs(pairable, { edgeOk: sameUserOnly }).flatMap((p) => [p.debitId, p.creditId]));
   const remaining = pairable.filter((r) => !auto.has(r.id));
   const edges = candidateEdges(remaining, windowDays, edgeOk).filter((e) => !mineOnly || mineOnly(e.debit) || mineOnly(e.credit)).sort(
     (a, b) => a.days - b.days || a.debit.bookedAt.localeCompare(b.debit.bookedAt),
@@ -254,7 +256,7 @@ async function applyPairs(pairs, source) {
 export async function runTransferDetection(userId) {
   const { rows } = await loadPool(userId);
   const mine = new Set(rows.filter((r) => r.mine).map((r) => r.id));
-  const pairs = detectTransferPairs(rows).filter((p) => mine.has(p.debitId) || mine.has(p.creditId));
+  const pairs = detectTransferPairs(rows, { edgeOk: sameUserOnly }).filter((p) => mine.has(p.debitId) || mine.has(p.creditId));
   await applyPairs(pairs, 'auto');
   const crossUser = pairs.filter((p) => !(mine.has(p.debitId) && mine.has(p.creditId))).length;
   return { paired: pairs.length, transactionsFlagged: pairs.length * 2, crossUserPaired: crossUser };
@@ -423,7 +425,7 @@ export async function pairMerchantGroup(userId, { merchantKey, direction, markAl
   }
   const { rows } = await loadPool(userId);
   const group = new Set(eligible);
-  const pairs = detectTransferPairs(rows).filter((p) => group.has(p.debitId) || group.has(p.creditId));
+  const pairs = detectTransferPairs(rows, { edgeOk: sameUserOnly }).filter((p) => group.has(p.debitId) || group.has(p.creditId));
   await applyPairs(pairs, 'manual');
   const linked = pairs.filter((p) => group.has(p.debitId)).length + pairs.filter((p) => group.has(p.creditId)).length;
   return { total: sel.rows.length, marked: markAll ? eligible.length : 0, linked, pairs: pairs.length };

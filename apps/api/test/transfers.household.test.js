@@ -31,10 +31,10 @@ test('same-user pairs ignore the shared flag', () => {
   ]).length, 1);
 });
 
-test('3-5 day cross-user gap is a suggestion, not an auto pair', () => {
+test('2-3 day cross-user gap is a suggestion, not an auto pair', () => {
   const rows = [
     row('d', 'u1', 'A', '2026-10-01', 900, 'debit'),
-    row('c', 'u2', 'B', '2026-10-05', 900, 'credit'),
+    row('c', 'u2', 'B', '2026-10-04', 900, 'credit'),
   ];
   assert.equal(detectTransferPairs(rows).length, 0);
   assert.equal(suggestTransfers(rows).pairs.length, 1);

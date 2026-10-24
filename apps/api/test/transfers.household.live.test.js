@@ -63,7 +63,8 @@ test('cross-user household transfer pairing (live)', { skip: !live && 'API not r
   }
   assert.equal((await call(A, 'GET', `/transactions/${d.id}/link-candidates`)).body[0].id, c.id);
   const det = (await call(A, 'POST', '/transfers/detect')).body;
-  assert.equal(det.crossUserPaired, 1);
+  assert.equal(det.crossUserPaired, 0);
+  assert.equal((await call(A, 'POST', '/transfers/pair', { txnIdA: d.id, txnIdB: c.id })).status, 200);
   const aRow = (await call(A, 'GET', '/transactions?limit=50')).body.find((t) => t.id === d.id);
   const bRow = (await call(B, 'GET', '/transactions?limit=50')).body.find((t) => t.id === c.id);
   assert.equal(aRow.isTransfer, true);
