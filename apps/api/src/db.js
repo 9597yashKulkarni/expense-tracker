@@ -1,6 +1,9 @@
 import pg from 'pg';
 
-const { Pool } = pg;
+const { Pool, types } = pg;
+
+// DATE columns stay 'YYYY-MM-DD' strings; the default JS Date conversion shifts dates by a day in IST.
+types.setTypeParser(1082, (value) => value);
 
 const connectionString =
   process.env.DATABASE_URL ||

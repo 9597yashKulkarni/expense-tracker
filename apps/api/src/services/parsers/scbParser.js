@@ -1,4 +1,5 @@
 import { normalizeDate, parseAmount, directionFromText, isPlausibleTxnAmount } from './rowUtils.js';
+import { PARSER_VERSION, suffixAmountCandidates } from './balanceChain.js';
 
 const ROW_START = /^\d{1,2} [A-Za-z]{3} \d{4}\d{1,2} [A-Za-z]{3} \d{4}/;
 
@@ -11,61 +12,134 @@ const SCB_TABLE_HEADER =
  * Deposit / Withdrawal / Balance columns glued at row end (see table header in PDF).
  */
 export function parseScbText(text) {
-  if (!/SCBL\d{7}|standard chartered/i.test(text)) return [];
-  if (!SCB_TABLE_HEADER.test(text)) return [];
+  return parseScbStatement(text).rows;
+}
 
-  const chunks = collapseScbStatement(text);
-  /** @type {import('./rowUtils.js').ImportRow[]} */
-  const rows = [];
-  let prevBalance = null;
+/**
+ * Parse one collapsed SCB row chunk. Shared by the statement parser and the re-parse job.
+ * @returns {null | { kind: 'opening'|'unreadable'|'row', balance?: number|null, row?: object }}
+ */
+export function deriveScbChunk(chunk, prevBalance) {
+  const header = chunk.match(/^(\d{1,2} [A-Za-z]{3} \d{4})(\d{1,2} [A-Za-z]{3} \d{4})/);
+  if (!header) return null;
 
-  for (const chunk of chunks) {
-    const header = chunk.match(/^(\d{1,2} [A-Za-z]{3} \d{4})(\d{1,2} [A-Za-z]{3} \d{4})/);
-    if (!header) continue;
+  const bookedAt = normalizeDate(header[1]);
+  if (!bookedAt) return null;
+  const body = chunk.slice(header[0].length);
 
-    const bookedAt = normalizeDate(header[1]);
-    if (!bookedAt) continue;
-    const body = chunk.slice(header[0].length);
+  if (/BALANCE FORWARD/i.test(body)) {
+    const balPop = popBalanceFromEnd(body.trim());
+    return { kind: 'opening', balance: balPop?.val ?? null };
+  }
 
-    if (/BALANCE FORWARD/i.test(body)) {
-      const balPop = popBalanceFromEnd(body.trim());
-      if (balPop?.val != null) prevBalance = balPop.val;
-      continue;
-    }
+  let viaMovement = false;
+  let extracted = extractTxnAndBalance(body, prevBalance);
+  if (!extracted) {
+    extracted = extractFromBalanceMovement(body, prevBalance);
+    viaMovement = extracted != null;
+  }
+  if (!extracted) {
+    // An unreadable row must not leave a stale balance, or the next row's delta would span two rows.
+    return { kind: 'unreadable', balance: popBalanceFromEnd(body.trim())?.val ?? null };
+  }
+  const { amount, balance, suffixLen } = extracted;
+  if (!isPlausibleTxnAmount(amount)) return { kind: 'unreadable', balance };
 
-    const extracted = extractTxnAndBalance(body, prevBalance) ?? extractFromBalanceMovement(body, prevBalance);
-    if (!extracted) {
-      // An unreadable row must not leave a stale balance, or the next row's delta would span two rows.
-      prevBalance = popBalanceFromEnd(body.trim())?.val ?? null;
-      continue;
-    }
-    const { amount, balance, suffixLen } = extracted;
-    if (!isPlausibleTxnAmount(amount)) {
-      prevBalance = balance;
-      continue;
-    }
+  const description = body.slice(0, body.length - suffixLen).replace(/\s+/g, ' ').trim();
+  let direction;
+  if (prevBalance != null) {
+    direction = balance > prevBalance ? 'credit' : 'debit';
+    if (balance === prevBalance) direction = directionFromText(description, '');
+  } else {
+    direction = directionFromText(description, '');
+  }
 
-    const description = body.slice(0, body.length - suffixLen).replace(/\s+/g, ' ').trim();
-    let direction;
-    if (prevBalance != null) {
-      direction = balance > prevBalance ? 'credit' : 'debit';
-      if (balance === prevBalance) direction = directionFromText(description, '');
-    } else {
-      direction = directionFromText(description, '');
-    }
-    prevBalance = balance;
-
-    const payee = shortenPayee(description);
-    rows.push({
+  const movement = prevBalance != null ? Math.round(Math.abs(balance - prevBalance) * 100) / 100 : null;
+  let confidence = 'column';
+  if (prevBalance != null) {
+    if (viaMovement) confidence = 'movement';
+    else confidence = Math.abs(movement - amount) < 0.005 ? 'chain' : 'printed';
+  }
+  return {
+    kind: 'row',
+    balance,
+    row: {
       bookedAt,
       amount,
       direction,
-      payee,
-      rawText: chunk.slice(0, 500),
-    });
+      payee: shortenPayee(description),
+      rawText: chunk.slice(0, 1500),
+      bank: 'scb',
+      parserVersion: PARSER_VERSION,
+      prevBalance: prevBalance ?? null,
+      balance,
+      confidence,
+    },
+  };
+}
+
+/** Full statement parse with chain statistics (used for the upload summary). */
+export function parseScbStatement(text) {
+  const empty = { rows: [], stats: { chain: 0, movement: 0, printed: 0, column: 0, unreadable: 0 } };
+  if (!/SCBL\d{7}|standard chartered/i.test(text)) return empty;
+  if (!SCB_TABLE_HEADER.test(text)) return empty;
+
+  const chunks = collapseScbStatement(text);
+  const rows = [];
+  const stats = { chain: 0, movement: 0, printed: 0, column: 0, unreadable: 0 };
+  let prevBalance = null;
+  let openingBalance = null;
+  let closingBalance = null;
+
+  for (const chunk of chunks) {
+    const res = deriveScbChunk(chunk, prevBalance);
+    if (!res) continue;
+    if (res.kind === 'opening') {
+      if (res.balance != null) {
+        prevBalance = res.balance;
+        openingBalance ??= res.balance;
+      }
+      continue;
+    }
+    if (res.kind === 'unreadable') {
+      stats.unreadable += 1;
+      prevBalance = res.balance;
+      continue;
+    }
+    stats[res.row.confidence] += 1;
+    rows.push(res.row);
+    prevBalance = res.balance;
+    closingBalance = res.balance;
   }
 
-  return rows;
+  return { rows, stats, openingBalance, closingBalance };
+}
+
+/** Re-derive a stored SCB chunk with the current parser (previous running balance optional). */
+export function rederiveScbChunk(rawText, prevBalance) {
+  const chunk = String(rawText).replace(/\r?\n/g, '').trim();
+  const res = deriveScbChunk(chunk, prevBalance ?? null);
+  if (!res) return { ok: false, reason: 'no_row_start' };
+  if (res.kind !== 'row') return { ok: false, reason: 'unreadable' };
+  const { row } = res;
+  return {
+    ok: true,
+    amount: row.amount,
+    direction: row.direction,
+    payee: row.payee,
+    bookedAt: row.bookedAt,
+    balance: row.balance,
+    confidence: row.confidence,
+  };
+}
+
+/** Readings of the running balance printed at the end of a stored SCB chunk (glued text can be ambiguous). */
+export function scbBalanceCandidates(rawText) {
+  const chunk = String(rawText).replace(/\r?\n/g, '').trim();
+  const header = chunk.match(/^(\d{1,2} [A-Za-z]{3} \d{4})(\d{1,2} [A-Za-z]{3} \d{4})/);
+  if (!header) return [];
+  const cands = suffixAmountCandidates(chunk.slice(header[0].length).trim(), { allowZero: true });
+  return [...new Set(cands.map((c) => c.val))];
 }
 
 /**

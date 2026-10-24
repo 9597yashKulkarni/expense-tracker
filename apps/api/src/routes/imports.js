@@ -5,8 +5,10 @@ import { query } from '../db.js';
 import { requireAuth } from '../middleware/auth.js';
 import { importStatementBatch } from '../services/importBatch.js';
 import { parseEmailAlerts } from '../services/parsers/emailParser.js';
-import { parseExcelBuffer } from '../services/parsers/excelParser.js';
+import { parseExcelBufferDetailed } from '../services/parsers/excelParser.js';
 import { parsePdfBuffer } from '../services/parsers/pdfParser.js';
+import { PARSER_VERSION } from '../services/parsers/balanceChain.js';
+import { buildParseSummary } from '../services/parsers/summary.js';
 import {
   ensureUserInboundToken,
   inboundAddressForToken,
@@ -79,7 +81,11 @@ router.post('/email', requireAuth, async (req, res) => {
   const parsed = emailPasteSchema.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: 'Invalid email payload' });
   const d = parsed.data;
-  const rows = parseEmailAlerts({ subject: d.subject, text: d.text, html: d.html });
+  const rows = parseEmailAlerts({ subject: d.subject, text: d.text, html: d.html }).map((r) => ({
+    ...r,
+    bank: 'email',
+    parserVersion: PARSER_VERSION,
+  }));
   if (!rows.length) return res.status(422).json({ error: 'No transactions detected in email' });
 
   if (d.dryRun) {
@@ -149,12 +155,26 @@ async function handleFileImport(req, res, parseFn, sourceLabel) {
   let meta = {};
   try {
     const parsed = await parseFn(req.file.buffer);
-    if (Array.isArray(parsed)) {
-      rows = parsed;
-    } else {
-      rows = parsed.rows;
-      meta = { bank: parsed.bank, textPreview: parsed.textPreview };
-    }
+    rows = parsed.rows;
+    const summary =
+      parsed.summary ??
+      buildParseSummary({
+        rows,
+        bank: parsed.bank,
+        format: parsed.format,
+        detection: { brand: parsed.bank !== 'excel', header: true, layout: 'spreadsheet columns' },
+        stats: {
+          chain: rows.filter((r) => r.confidence === 'chain').length,
+          column: rows.filter((r) => r.confidence !== 'chain').length,
+        },
+        closingBalance: rows.length ? rows[rows.length - 1].balance ?? null : null,
+      });
+    meta = {
+      bank: parsed.bank,
+      bankLabel: summary.bankLabel,
+      summary,
+      textPreview: parsed.textPreview,
+    };
   } catch (e) {
     return res.status(422).json({ error: `Could not parse ${sourceLabel}: ${e.message}` });
   }
@@ -183,7 +203,7 @@ async function handleFileImport(req, res, parseFn, sourceLabel) {
 }
 
 router.post('/statement/excel', requireAuth, upload.single('file'), (req, res) =>
-  handleFileImport(req, res, parseExcelBuffer, 'Excel'),
+  handleFileImport(req, res, async (buf) => parseExcelBufferDetailed(buf), 'Excel'),
 );
 
 router.post('/statement/pdf', requireAuth, upload.single('file'), (req, res) =>

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/api/api_client.dart';
@@ -14,6 +15,8 @@ class AccountsPage extends StatefulWidget {
 
 class _AccountsPageState extends State<AccountsPage> {
   List<dynamic> _items = [];
+  Map<String, dynamic>? _household;
+  final Set<String> _sharingBusy = {};
   bool _loading = true;
 
   @override
@@ -27,12 +30,48 @@ class _AccountsPageState extends State<AccountsPage> {
     try {
       final api = context.read<ApiClient>();
       _items = await api.getList('/accounts');
+      try {
+        _household = (await api.get('/household'))['household'] as Map<String, dynamic>?;
+      } catch (_) {
+        _household = null;
+      }
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString())));
       }
     } finally {
       if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  Future<void> _setShared(Map<String, dynamic> account, bool share) async {
+    final id = account['id'] as String;
+    setState(() => _sharingBusy.add(id));
+    try {
+      final updated = await context.read<ApiClient>().patch('/accounts/$id', {'shareWithHousehold': share});
+      if (!mounted) return;
+      setState(() {
+        final i = _items.indexWhere((a) => a['id'] == id);
+        if (i >= 0) _items[i] = updated;
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            share
+                ? '"${account['name']}" is now shared with your household.'
+                : '"${account['name']}" is private again - household members can no longer see it.',
+          ),
+        ),
+      );
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(e.toString()), backgroundColor: Theme.of(context).colorScheme.error),
+        );
+        _load();
+      }
+    } finally {
+      if (mounted) setState(() => _sharingBusy.remove(id));
     }
   }
 
@@ -70,7 +109,7 @@ class _AccountsPageState extends State<AccountsPage> {
                 crossAxisCount: crossAxisCount,
                 mainAxisSpacing: 12,
                 crossAxisSpacing: 12,
-                childAspectRatio: crossAxisCount == 1 ? 3 : 2.2,
+                mainAxisExtent: tier == LayoutTier.compact ? 214 : 196,
               ),
               itemCount: _items.length,
               itemBuilder: (context, i) {
@@ -86,6 +125,16 @@ class _AccountsPageState extends State<AccountsPage> {
                         Text('${a['kind']} · ${a['purpose']}', style: Theme.of(context).textTheme.bodySmall),
                         if (a['institution'] != null)
                           Text('${a['institution']}', style: Theme.of(context).textTheme.bodySmall),
+                        const SizedBox(height: 4),
+                        const Divider(height: 16),
+                        _ShareToggle(
+                          account: a,
+                          hasHousehold: _household != null,
+                          householdName: _household?['name'] as String?,
+                          busy: _sharingBusy.contains(a['id']),
+                          onChanged: (v) => _setShared(a, v),
+                          onOpenHousehold: () => context.go('/household'),
+                        ),
                       ],
                     ),
                   ),
@@ -94,6 +143,93 @@ class _AccountsPageState extends State<AccountsPage> {
             ),
         ],
       ),
+    );
+  }
+}
+
+/// Per-account consent switch for household sharing.
+class _ShareToggle extends StatelessWidget {
+  const _ShareToggle({
+    required this.account,
+    required this.hasHousehold,
+    required this.householdName,
+    required this.busy,
+    required this.onChanged,
+    required this.onOpenHousehold,
+  });
+
+  final Map<String, dynamic> account;
+  final bool hasHousehold;
+  final String? householdName;
+  final bool busy;
+  final ValueChanged<bool> onChanged;
+  final VoidCallback onOpenHousehold;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final textTheme = Theme.of(context).textTheme;
+    final shared = account['shareWithHousehold'] == true && account['householdId'] != null;
+    final String status;
+    if (!hasHousehold) {
+      status = 'Create or join a household to share accounts.';
+    } else if (shared) {
+      status = 'Shared: members of ${householdName ?? 'your household'} can see this account\'s transactions, balances and holdings.';
+    } else {
+      status = 'Private: only you can see this account.';
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                'Share this account with my household',
+                style: textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w600),
+              ),
+            ),
+            Switch(
+              value: shared,
+              onChanged: hasHousehold && !busy ? onChanged : null,
+            ),
+          ],
+        ),
+        Row(
+          children: [
+            Icon(
+              shared ? Icons.group_outlined : Icons.lock_outline,
+              size: 14,
+              color: shared ? scheme.primary : scheme.onSurfaceVariant,
+            ),
+            const SizedBox(width: 6),
+            Expanded(
+              child: Text(
+                status,
+                maxLines: 3,
+                overflow: TextOverflow.ellipsis,
+                style: textTheme.bodySmall?.copyWith(
+                  color: shared ? scheme.primary : scheme.onSurfaceVariant,
+                  height: 1.3,
+                ),
+              ),
+            ),
+          ],
+        ),
+        if (!hasHousehold)
+          SizedBox(
+            height: 28,
+            child: TextButton(
+              style: TextButton.styleFrom(
+                padding: EdgeInsets.zero,
+                minimumSize: const Size(0, 28),
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              ),
+              onPressed: onOpenHousehold,
+              child: const Text('Set up a household'),
+            ),
+          ),
+      ],
     );
   }
 }

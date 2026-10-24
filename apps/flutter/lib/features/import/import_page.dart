@@ -12,6 +12,8 @@ import '../../core/utils/csv_statement_parser.dart';
 import '../../core/utils/display_text.dart';
 import '../../core/utils/format_inr.dart';
 import '../../core/widgets/page_header.dart';
+import 'parse_summary_card.dart';
+import 'reparse_section.dart';
 
 class ImportPage extends StatefulWidget {
   const ImportPage({super.key});
@@ -20,8 +22,9 @@ class ImportPage extends StatefulWidget {
   State<ImportPage> createState() => _ImportPageState();
 }
 
-class _ImportPageState extends State<ImportPage> with SingleTickerProviderStateMixin {
-  late final TabController _tabs = TabController(length: 2, vsync: this);
+class _ImportPageState extends State<ImportPage>
+    with SingleTickerProviderStateMixin {
+  late final TabController _tabs = TabController(length: 3, vsync: this);
   List<dynamic> _accounts = [];
   String? _accountId;
   bool _incremental = true;
@@ -40,6 +43,9 @@ class _ImportPageState extends State<ImportPage> with SingleTickerProviderStateM
   @override
   void initState() {
     super.initState();
+    _tabs.addListener(() {
+      if (mounted) setState(() {});
+    });
     _loadAccounts();
     _loadInboundEmail();
   }
@@ -62,12 +68,25 @@ class _ImportPageState extends State<ImportPage> with SingleTickerProviderStateM
 
   Future<void> _loadInboundEmail() async {
     try {
-      final info = await context.read<ApiClient>().get('/imports/inbound-email');
+      final info = await context.read<ApiClient>().get(
+        '/imports/inbound-email',
+      );
       setState(() => _inboundEmail = info);
       final def = info['defaultAccountId'] as String?;
       if (def != null) _accountId = def;
     } catch (_) {}
   }
+
+  bool _usesServerParser(String lowerName) =>
+      lowerName.endsWith('.pdf') ||
+      lowerName.endsWith('.xlsx') ||
+      lowerName.endsWith('.xls') ||
+      lowerName.endsWith('.csv');
+
+  String _endpointFor(String fileName) =>
+      fileName.toLowerCase().endsWith('.pdf')
+      ? '/imports/statement/pdf'
+      : '/imports/statement/excel';
 
   Future<void> _pickFile() async {
     setState(() {
@@ -94,7 +113,7 @@ class _ImportPageState extends State<ImportPage> with SingleTickerProviderStateM
     });
 
     try {
-      if (name.endsWith('.pdf') || name.endsWith('.xlsx') || name.endsWith('.xls')) {
+      if (_usesServerParser(name)) {
         await _previewUpload(bytes, file.name, dryRun: true);
       } else {
         final text = utf8.decode(bytes);
@@ -106,11 +125,14 @@ class _ImportPageState extends State<ImportPage> with SingleTickerProviderStateM
     }
   }
 
-  Future<void> _previewUpload(List<int> bytes, String fileName, {required bool dryRun}) async {
+  Future<void> _previewUpload(
+    List<int> bytes,
+    String fileName, {
+    required bool dryRun,
+  }) async {
     if (_accountId == null) return;
     final api = context.read<ApiClient>();
-    final ext = fileName.toLowerCase();
-    final endpoint = ext.endsWith('.pdf') ? '/imports/statement/pdf' : '/imports/statement/excel';
+    final endpoint = _endpointFor(fileName);
     final res = await api.uploadStatementFile(
       endpoint: endpoint,
       fileName: fileName,
@@ -137,12 +159,12 @@ class _ImportPageState extends State<ImportPage> with SingleTickerProviderStateM
       final api = context.read<ApiClient>();
       Map<String, dynamic> res;
       final name = (_fileName ?? '').toLowerCase();
-      if (name.endsWith('.pdf') || name.endsWith('.xlsx') || name.endsWith('.xls')) {
+      if (_usesServerParser(name)) {
         if (_pickedBytes == null || _fileName == null) {
           throw ApiException('Choose a file first');
         }
         res = await api.uploadStatementFile(
-          endpoint: name.endsWith('.pdf') ? '/imports/statement/pdf' : '/imports/statement/excel',
+          endpoint: _endpointFor(name),
           fileName: _fileName!,
           bytes: _pickedBytes!,
           accountId: _accountId!,
@@ -199,9 +221,14 @@ class _ImportPageState extends State<ImportPage> with SingleTickerProviderStateM
   }
 
   Future<void> _setEmailDefaultAccount(String? id) async {
-    await context.read<ApiClient>().put('/imports/inbound-email/default-account', {'accountId': id});
+    await context.read<ApiClient>().put(
+      '/imports/inbound-email/default-account',
+      {'accountId': id},
+    );
     await _loadInboundEmail();
   }
+
+  bool get _onReparseTab => _tabs.index == 2;
 
   @override
   Widget build(BuildContext context) {
@@ -211,43 +238,66 @@ class _ImportPageState extends State<ImportPage> with SingleTickerProviderStateM
         children: [
           const PageHeader(
             title: 'Import',
-            subtitle: 'Bring transactions in from a bank file or an alert email. They appear under Transactions after import.',
+            subtitle:
+                'Bring transactions in from a bank file or an alert email. They appear under Transactions after import.',
           ),
           Card(
             child: TabBar(
               controller: _tabs,
               tabs: const [
-                Tab(text: 'Bank file', height: 48, icon: Icon(Icons.upload_file_outlined)),
-                Tab(text: 'Email alert', height: 48, icon: Icon(Icons.mail_outline)),
+                Tab(
+                  text: 'Bank file',
+                  height: 48,
+                  icon: Icon(Icons.upload_file_outlined),
+                ),
+                Tab(
+                  text: 'Email alert',
+                  height: 48,
+                  icon: Icon(Icons.mail_outline),
+                ),
+                Tab(
+                  text: 'Re-check earlier imports',
+                  height: 48,
+                  icon: Icon(Icons.fact_check_outlined),
+                ),
               ],
             ),
           ),
           const SizedBox(height: kSpaceBlock),
-          _accountPicker(),
-          SwitchListTile(
-            contentPadding: EdgeInsets.zero,
-            title: const Text('Skip duplicates'),
-            subtitle: const Text('Incremental import — don’t insert rows already on this account'),
-            value: _incremental && !_replace,
-            onChanged: _replace ? null : (v) => setState(() => _incremental = v),
-          ),
-          SwitchListTile(
-            contentPadding: EdgeInsets.zero,
-            title: const Text('Replace my earlier import for these dates'),
-            subtitle: const Text(
-              'Bank files only. Deletes this account’s previously imported statement rows between the '
-              'file’s first and last date, then imports the file again (categories are kept). '
-              'Use this to fix rows that an older version read wrongly.',
+          if (!_onReparseTab) ...[
+            _accountPicker(),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Skip duplicates'),
+              subtitle: const Text(
+                'Incremental import — don’t insert rows already on this account',
+              ),
+              value: _incremental && !_replace,
+              onChanged: _replace
+                  ? null
+                  : (v) => setState(() => _incremental = v),
             ),
-            value: _replace,
-            onChanged: (v) => setState(() => _replace = v),
-          ),
-          if (_error != null)
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Replace my earlier import for these dates'),
+              subtitle: const Text(
+                'Bank files only. Deletes this account’s previously imported statement rows between the '
+                'file’s first and last date, then imports the file again (categories are kept). '
+                'Use this to fix rows that an older version read wrongly.',
+              ),
+              value: _replace,
+              onChanged: (v) => setState(() => _replace = v),
+            ),
+          ],
+          if (_error != null && !_onReparseTab)
             Padding(
               padding: const EdgeInsets.only(bottom: 8),
-              child: Text(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
+              child: Text(
+                _error!,
+                style: TextStyle(color: Theme.of(context).colorScheme.error),
+              ),
             ),
-          if (_result != null) ...[
+          if (_result != null && !_onReparseTab) ...[
             _resultCard(),
             const SizedBox(height: 12),
           ],
@@ -257,6 +307,10 @@ class _ImportPageState extends State<ImportPage> with SingleTickerProviderStateM
               children: [
                 _filesTab(),
                 _emailTab(),
+                ReparseSection(
+                  accounts: _accounts,
+                  initialAccountId: _accountId,
+                ),
               ],
             ),
           ),
@@ -272,7 +326,10 @@ class _ImportPageState extends State<ImportPage> with SingleTickerProviderStateM
       decoration: const InputDecoration(labelText: 'Import into account'),
       items: [
         for (final a in _accounts)
-          DropdownMenuItem(value: a['id'] as String, child: Text(a['name'] as String)),
+          DropdownMenuItem(
+            value: a['id'] as String,
+            child: Text(a['name'] as String),
+          ),
       ],
       onChanged: (v) => setState(() => _accountId = v),
     );
@@ -281,6 +338,13 @@ class _ImportPageState extends State<ImportPage> with SingleTickerProviderStateM
   Widget _filesTab() {
     return ListView(
       children: [
+        if (_result?['summary'] is Map) ...[
+          ParseSummaryCard(
+            summary: Map<String, dynamic>.from(_result!['summary'] as Map),
+            parsedCount: _preview.length,
+          ),
+          const SizedBox(height: 12),
+        ],
         _UploadDropCard(
           fileName: _fileName,
           rowCount: _preview.length,
@@ -290,14 +354,29 @@ class _ImportPageState extends State<ImportPage> with SingleTickerProviderStateM
         ),
         const SizedBox(height: 8),
         Text(
-          'Supported: CSV (parsed here), Excel (.xlsx), PDF (HDFC, ICICI, SBI, Axis, Standard Chartered).',
+          'Supported: PDF, Excel and CSV statements from HDFC, ICICI, SBI, Axis, Kotak and Standard Chartered. '
+          'The bank is detected automatically and every row is checked against the running balance.',
           style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                color: Theme.of(context).colorScheme.onSurfaceVariant,
-              ),
+            color: Theme.of(context).colorScheme.onSurfaceVariant,
+          ),
+        ),
+        const SizedBox(height: 4),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: TextButton.icon(
+            onPressed: () => _tabs.animateTo(2),
+            icon: const Icon(Icons.fact_check_outlined, size: 18),
+            label: const Text(
+              'Imported earlier and amounts look wrong? Re-check those rows',
+            ),
+          ),
         ),
         if (_preview.isNotEmpty) ...[
           const SizedBox(height: 20),
-          Text('Preview (first 5)', style: Theme.of(context).textTheme.titleSmall),
+          Text(
+            'Preview (first 5)',
+            style: Theme.of(context).textTheme.titleSmall,
+          ),
           const SizedBox(height: 8),
           ..._preview.take(5).map((r) {
             final debit = r['direction'] == 'debit';
@@ -310,12 +389,16 @@ class _ImportPageState extends State<ImportPage> with SingleTickerProviderStateM
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                 ),
-                subtitle: Text('${r['bookedAt']} · ${debit ? 'Spent' : 'Received'}'),
+                subtitle: Text(
+                  '${r['bookedAt']} · ${debit ? 'Spent' : 'Received'}',
+                ),
                 trailing: Text(
                   formatInr(r['amount']),
                   style: TextStyle(
                     fontWeight: FontWeight.w600,
-                    color: debit ? const Color(0xFFC2410C) : const Color(0xFF15803D),
+                    color: debit
+                        ? const Color(0xFFC2410C)
+                        : const Color(0xFF15803D),
                   ),
                 ),
               ),
@@ -337,14 +420,25 @@ class _ImportPageState extends State<ImportPage> with SingleTickerProviderStateM
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text('Forward bank alerts to', style: Theme.of(context).textTheme.titleSmall),
+                  Text(
+                    'Forward bank alerts to',
+                    style: Theme.of(context).textTheme.titleSmall,
+                  ),
                   const SizedBox(height: 8),
-                  SelectableText(address, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 15)),
+                  SelectableText(
+                    address,
+                    style: const TextStyle(
+                      fontWeight: FontWeight.w600,
+                      fontSize: 15,
+                    ),
+                  ),
                   const SizedBox(height: 8),
                   FilledButton.tonalIcon(
                     onPressed: () {
                       Clipboard.setData(ClipboardData(text: address));
-                      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Address copied')));
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(content: Text('Address copied')),
+                      );
                     },
                     icon: const Icon(Icons.copy, size: 18),
                     label: const Text('Copy address'),
@@ -355,13 +449,22 @@ class _ImportPageState extends State<ImportPage> with SingleTickerProviderStateM
           ),
           const SizedBox(height: 16),
         ],
-        Text('Paste an alert now', style: Theme.of(context).textTheme.titleSmall),
+        Text(
+          'Paste an alert now',
+          style: Theme.of(context).textTheme.titleSmall,
+        ),
         const SizedBox(height: 8),
-        TextField(controller: _emailSubject, decoration: const InputDecoration(labelText: 'Subject')),
+        TextField(
+          controller: _emailSubject,
+          decoration: const InputDecoration(labelText: 'Subject'),
+        ),
         const SizedBox(height: 12),
         TextField(
           controller: _emailBody,
-          decoration: const InputDecoration(labelText: 'Email body', alignLabelWithHint: true),
+          decoration: const InputDecoration(
+            labelText: 'Email body',
+            alignLabelWithHint: true,
+          ),
           maxLines: 8,
         ),
         const SizedBox(height: 12),
@@ -381,14 +484,21 @@ class _ImportPageState extends State<ImportPage> with SingleTickerProviderStateM
         ),
         if (_inboundEmail != null) ...[
           const SizedBox(height: 24),
-          Text('Default account for forwarded mail', style: Theme.of(context).textTheme.titleSmall),
+          Text(
+            'Default account for forwarded mail',
+            style: Theme.of(context).textTheme.titleSmall,
+          ),
           const SizedBox(height: 8),
           DropdownButtonFormField<String?>(
             key: ValueKey(_inboundEmail!['defaultAccountId']),
-            initialValue: _inboundEmail!['defaultAccountId'] as String? ?? _accountId,
+            initialValue:
+                _inboundEmail!['defaultAccountId'] as String? ?? _accountId,
             items: [
               for (final a in _accounts)
-                DropdownMenuItem(value: a['id'] as String, child: Text(a['name'] as String)),
+                DropdownMenuItem(
+                  value: a['id'] as String,
+                  child: Text(a['name'] as String),
+                ),
             ],
             onChanged: (v) => _setEmailDefaultAccount(v),
           ),
@@ -401,7 +511,9 @@ class _ImportPageState extends State<ImportPage> with SingleTickerProviderStateM
     final r = _result!;
     final dry = r['dryRun'] == true;
     return Card(
-      color: Theme.of(context).colorScheme.primaryContainer.withValues(alpha: 0.4),
+      color: Theme.of(
+        context,
+      ).colorScheme.primaryContainer.withValues(alpha: 0.4),
       child: Padding(
         padding: const EdgeInsets.all(16),
         child: Column(
@@ -409,15 +521,17 @@ class _ImportPageState extends State<ImportPage> with SingleTickerProviderStateM
           children: [
             Text(
               dry ? 'Parse preview' : 'Import complete',
-              style: Theme.of(context).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w600),
+              style: Theme.of(
+                context,
+              ).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w600),
             ),
             const SizedBox(height: 6),
             Text(
               dry
-                  ? '${r['parsed']} rows parsed (not saved yet)'
+                  ? '${r['parsed']} rows parsed${r['bank'] != null ? ' as ${r['bankLabel'] ?? r['bank']}' : ''} (not saved yet)'
                   : '${(r['replaced'] ?? 0) > 0 ? 'Replaced ${r['replaced']} earlier rows. ' : ''}'
-                      'Inserted ${r['inserted'] ?? 0}, skipped ${r['duplicates'] ?? 0} duplicates, '
-                      'rejected ${r['rejected'] ?? 0}.${r['bank'] != null ? ' Bank: ${r['bank']}.' : ''}',
+                        'Inserted ${r['inserted'] ?? 0}, skipped ${r['duplicates'] ?? 0} duplicates, '
+                        'rejected ${r['rejected'] ?? 0}.${r['bank'] != null ? ' Bank: ${r['bankLabel'] ?? r['bank']}.' : ''}',
             ),
             if (!dry && ((r['needsReview'] as num?) ?? 0) > 0) ...[
               const SizedBox(height: 8),
@@ -460,7 +574,10 @@ class _UploadDropCard extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 28),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: cs.outline.withValues(alpha: 0.35), width: 1.5),
+            border: Border.all(
+              color: cs.outline.withValues(alpha: 0.35),
+              width: 1.5,
+            ),
           ),
           child: Column(
             children: [
@@ -468,13 +585,18 @@ class _UploadDropCard extends StatelessWidget {
               const SizedBox(height: 12),
               Text(
                 fileName ?? 'Choose CSV, Excel, or PDF',
-                style: Theme.of(context).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w600),
+                style: Theme.of(
+                  context,
+                ).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w600),
                 textAlign: TextAlign.center,
               ),
               if (rowCount > 0)
                 Padding(
                   padding: const EdgeInsets.only(top: 6),
-                  child: Text('$rowCount rows ready to import', style: Theme.of(context).textTheme.bodySmall),
+                  child: Text(
+                    '$rowCount rows ready to import',
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
                 ),
               const SizedBox(height: 16),
               Wrap(
@@ -484,11 +606,17 @@ class _UploadDropCard extends StatelessWidget {
                   OutlinedButton.icon(
                     onPressed: busy ? null : onPick,
                     icon: const Icon(Icons.folder_open, size: 18),
-                    label: Text(fileName == null ? 'Choose file on this device' : 'Pick a different file'),
+                    label: Text(
+                      fileName == null
+                          ? 'Choose file on this device'
+                          : 'Pick a different file',
+                    ),
                   ),
                   FilledButton(
                     onPressed: busy || fileName == null ? null : onImport,
-                    child: Text(busy ? 'Importing…' : 'Save transactions to account'),
+                    child: Text(
+                      busy ? 'Importing…' : 'Save transactions to account',
+                    ),
                   ),
                 ],
               ),

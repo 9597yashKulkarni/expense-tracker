@@ -82,11 +82,17 @@ Key behaviours worth remembering:
 - **Pagination:** `GET /transactions?limit=&offset=` plus the `X-Total-Count` header; the Flutter list has "Load more".
 - **Review queue:** the "uncategorised only" view spans all dates on purpose.
 
+## Priorities (set by the user on 2026-10-24)
+
+1. **First priority (MVP in progress):** re-parse job from stored raw text, more bank statement formats (HDFC, ICICI, SBI, Axis, Kotak), Phase 3 household (create/join/invites, per-account share consent, merged spending dashboard, merged net worth, optional household budgets), Phase 4 investments (CAS PDF import, manual NAV/price refresh, broker holdings import).
+2. **Second priority:** production readiness (Phase 5), Account Aggregator (Phase 6), monetisation.
+3. **Dropped for now:** Android SMS ingestion (the user wants iOS parity and iOS cannot read SMS). Email forwarding and statement upload are the ingestion paths.
+
 ## Open items / ideas
 
 See `docs/IMPLEMENTATION.md` §6 (roadmap) and §9 (open decisions, known issues). Still open at the time of writing:
 
-- SCB parser depends on the table header text; other banks are heuristic only (PDF layouts vary).
-- Android SMS ingestion, household merged views, CAS/mutual-fund upload, production hardening (rate limits, backups), optional Account Aggregator.
+- SCB parser depends on the table header text; real-world layouts of other banks/CAS files could not be checked without sample documents (parsers are built from known public layouts and synthetic fixtures; ask the user to try real files and report mismatches).
+- Production hardening (rate limits, backups, TLS, encryption at rest), optional Account Aggregator.
 - No git remote yet for this repo; add one before pushing.
 - The old branch `cursor/expense-tracker-2c67` still exists on the original GitLab repo (`personal-daily-dashboard`) with the pre-extraction history.

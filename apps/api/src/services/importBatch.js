@@ -82,6 +82,7 @@ export async function importStatementBatch({
   let needsReview = 0;
   let rejected = 0;
   let lastFingerprint = watermark;
+  const parserMeta = [];
 
   for (const row of slice) {
     if (!isPlausibleTxnAmount(row.amount)) {
@@ -107,9 +108,31 @@ export async function importStatementBatch({
       inserted += 1;
       if (!result.categoryId) needsReview += 1;
       lastFingerprint = result.dedupeKey;
+      if (row.bank) parserMeta.push([result.id, row.bank, row.parserVersion ?? null, row.prevBalance ?? null]);
     } else if (result.status === 'duplicate') {
       duplicates += 1;
       lastFingerprint = result.dedupeKey;
+    }
+  }
+
+  if (parserMeta.length) {
+    // Parser provenance lets the re-check job re-derive these rows from raw_text later.
+    try {
+      await query(
+        `UPDATE transactions t
+            SET parser_bank = v.bank, parser_version = v.ver, prev_balance = v.prev
+           FROM unnest($1::uuid[], $2::text[], $3::int[], $4::numeric[]) AS v(id, bank, ver, prev)
+          WHERE t.id = v.id AND t.user_id = $5`,
+        [
+          parserMeta.map((m) => m[0]),
+          parserMeta.map((m) => m[1]),
+          parserMeta.map((m) => m[2]),
+          parserMeta.map((m) => m[3]),
+          userId,
+        ],
+      );
+    } catch (e) {
+      if (e.code !== '42703') throw e; // migration 007 not applied yet
     }
   }
 

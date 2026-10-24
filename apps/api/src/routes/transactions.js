@@ -101,7 +101,7 @@ router.patch('/:id', requireAuth, async (req, res) => {
   if (!existing.rows.length) return res.status(404).json({ error: 'Not found' });
   const cur = existing.rows[0];
 
-  const bookedAt = d.bookedAt ?? cur.booked_at.toISOString().slice(0, 10);
+  const bookedAt = d.bookedAt ?? String(cur.booked_at).slice(0, 10);
   const amount = d.amount ?? Number(cur.amount);
   const direction = d.direction ?? cur.direction;
   const payee = d.payee !== undefined ? d.payee?.trim() || null : cur.payee;

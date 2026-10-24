@@ -49,6 +49,12 @@ const shellDestinations = [
     path: '/budgets',
   ),
   ShellDestination(
+    label: 'Household',
+    icon: Icons.family_restroom_outlined,
+    selectedIcon: Icons.family_restroom,
+    path: '/household',
+  ),
+  ShellDestination(
     label: 'Rules',
     icon: Icons.rule_outlined,
     selectedIcon: Icons.rule,
@@ -106,19 +112,7 @@ class AdaptiveShell extends StatelessWidget {
           ],
         ),
         body: SelectionArea(child: child),
-        bottomNavigationBar: NavigationBar(
-          selectedIndex: index,
-          labelBehavior: NavigationDestinationLabelBehavior.onlyShowSelected,
-          onDestinationSelected: (i) => context.go(shellDestinations[i].path),
-          destinations: [
-            for (final d in shellDestinations)
-              NavigationDestination(
-                icon: Icon(d.icon),
-                selectedIcon: Icon(d.selectedIcon),
-                label: d.label,
-              ),
-          ],
-        ),
+        bottomNavigationBar: _CompactNav(selectedIndex: index),
       );
     }
 
@@ -328,5 +322,82 @@ class _NavItem extends StatelessWidget {
       ),
     );
     return extended ? item : Tooltip(message: destination.label, child: item);
+  }
+}
+
+const _primaryPaths = ['/', '/transactions', '/import'];
+
+/// Bottom bar with the three most-used pages plus "More" (the full list does not fit on a phone).
+class _CompactNav extends StatelessWidget {
+  const _CompactNav({required this.selectedIndex});
+
+  final int selectedIndex;
+
+  List<ShellDestination> get _primary => [
+    for (final p in _primaryPaths)
+      shellDestinations.firstWhere((d) => d.path == p),
+  ];
+
+  List<ShellDestination> get _more => [
+    for (final d in shellDestinations)
+      if (!_primaryPaths.contains(d.path)) d,
+  ];
+
+  void _openMore(BuildContext context) {
+    final selectedPath = shellDestinations[selectedIndex].path;
+    showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            for (final d in _more)
+              ListTile(
+                leading: Icon(d.path == selectedPath ? d.selectedIcon : d.icon),
+                title: Text(d.label),
+                selected: d.path == selectedPath,
+                onTap: () {
+                  Navigator.pop(ctx);
+                  context.go(d.path);
+                },
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final primary = _primary;
+    final selectedPath = shellDestinations[selectedIndex].path;
+    final primaryIndex = primary.indexWhere((d) => d.path == selectedPath);
+    final current = primaryIndex >= 0 ? primaryIndex : primary.length;
+
+    return NavigationBar(
+      selectedIndex: current,
+      labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
+      onDestinationSelected: (i) {
+        if (i < primary.length) {
+          context.go(primary[i].path);
+        } else {
+          _openMore(context);
+        }
+      },
+      destinations: [
+        for (final d in primary)
+          NavigationDestination(
+            icon: Icon(d.icon),
+            selectedIcon: Icon(d.selectedIcon),
+            label: d.label,
+          ),
+        const NavigationDestination(
+          icon: Icon(Icons.more_horiz),
+          selectedIcon: Icon(Icons.more_horiz),
+          label: 'More',
+        ),
+      ],
+    );
   }
 }

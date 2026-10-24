@@ -5,8 +5,11 @@ import 'package:http/http.dart' as http;
 import 'api_config.dart';
 
 class ApiException implements Exception {
-  ApiException(this.message);
+  ApiException(this.message, {this.code});
   final String message;
+
+  /// Machine-readable error code from the API (e.g. `PDF_PASSWORD_REQUIRED`), if any.
+  final String? code;
   @override
   String toString() => message;
 }
@@ -59,7 +62,10 @@ class ApiClient {
       return {'data': body};
     }
     if (body is Map && body['error'] != null) {
-      throw ApiException(formatApiError(body['error']));
+      throw ApiException(
+        formatApiError(body['error']),
+        code: body['code']?.toString(),
+      );
     }
     throw ApiException('Request failed (${res.statusCode})');
   }
@@ -177,6 +183,24 @@ class ApiClient {
     req.fields['incremental'] = incremental.toString();
     req.fields['replace'] = replace.toString();
     req.fields['dryRun'] = dryRun.toString();
+    req.files.add(
+      http.MultipartFile.fromBytes('file', bytes, filename: fileName),
+    );
+    final streamed = await _client.send(req);
+    final res = await http.Response.fromStream(streamed);
+    return _decode(res);
+  }
+
+  /// Generic multipart upload (one `file` part plus text fields).
+  Future<Map<String, dynamic>> uploadMultipart({
+    required String endpoint,
+    required String fileName,
+    required List<int> bytes,
+    Map<String, String> fields = const {},
+  }) async {
+    final req = http.MultipartRequest('POST', _uri(endpoint));
+    req.headers.addAll(_authHeaders);
+    req.fields.addAll(fields);
     req.files.add(
       http.MultipartFile.fromBytes('file', bytes, filename: fileName),
     );

@@ -1,0 +1,13 @@
+Scheme Code;ISIN Div Payout/ ISIN Growth;ISIN Div Reinvestment;Scheme Name;Plan;Option;Net Asset Value;Date
+ 
+Open Ended Schemes(Equity Scheme - Large Cap Fund)
+ 
+Axis Mutual Fund
+ 
+112323;INF846K01131;-;Axis ELSS- Tax Saver Fund;Regular Plan;Growth Option;90.8126;23-Oct-2026
+135762;INF846K01WO1;-;Axis Children's Fund;Direct Plan;Growth Option;28.6173;23-Oct-2026
+135763;INF846K01WS2;INF846K01WQ6;Axis Children's Fund;Direct Plan;IDCW Option;26.4115;22-Oct-2026
+ 
+Parag Parikh Mutual Fund
+ 
+122639;INF879O01027;-;Parag Parikh Flexi Cap Fund;Direct Plan;Growth Option;N.A.;23-Oct-2026

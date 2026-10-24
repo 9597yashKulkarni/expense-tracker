@@ -2,6 +2,8 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { query } from '../db.js';
 import { requireAuth } from '../middleware/auth.js';
+import { HouseholdError, resolveShareUpdate } from '../services/householdCore.js';
+import { getMembership } from '../services/householdService.js';
 
 const router = Router();
 
@@ -35,6 +37,13 @@ router.post('/', requireAuth, async (req, res) => {
   const parsed = createSchema.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: parsed.error.flatten() });
   const d = parsed.data;
+  let share;
+  try {
+    share = resolveShareUpdate(d, await getMembership(req.userId));
+  } catch (err) {
+    if (err instanceof HouseholdError) return res.status(err.status).json({ error: err.message });
+    throw err;
+  }
   const result = await query(
     `INSERT INTO financial_accounts
        (user_id, name, kind, purpose, institution, share_with_household, household_id)
@@ -47,8 +56,8 @@ router.post('/', requireAuth, async (req, res) => {
       d.kind,
       d.purpose,
       d.institution?.trim() || null,
-      d.shareWithHousehold ?? false,
-      d.householdId ?? null,
+      share?.share ?? false,
+      share?.householdId ?? null,
     ],
   );
   res.status(201).json(mapAccount(result.rows[0]));
@@ -58,6 +67,13 @@ router.patch('/:id', requireAuth, async (req, res) => {
   const parsed = createSchema.partial().safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: parsed.error.flatten() });
   const d = parsed.data;
+  let share;
+  try {
+    share = resolveShareUpdate(d, await getMembership(req.userId));
+  } catch (err) {
+    if (err instanceof HouseholdError) return res.status(err.status).json({ error: err.message });
+    throw err;
+  }
   const fields = [];
   const values = [req.userId, req.params.id];
   let i = 3;
@@ -65,8 +81,10 @@ router.patch('/:id', requireAuth, async (req, res) => {
   if (d.kind !== undefined) { fields.push(`kind = $${i++}`); values.push(d.kind); }
   if (d.purpose !== undefined) { fields.push(`purpose = $${i++}`); values.push(d.purpose); }
   if (d.institution !== undefined) { fields.push(`institution = $${i++}`); values.push(d.institution?.trim() || null); }
-  if (d.shareWithHousehold !== undefined) { fields.push(`share_with_household = $${i++}`); values.push(d.shareWithHousehold); }
-  if (d.householdId !== undefined) { fields.push(`household_id = $${i++}`); values.push(d.householdId); }
+  if (share) {
+    fields.push(`share_with_household = $${i++}`); values.push(share.share);
+    fields.push(`household_id = $${i++}`); values.push(share.householdId);
+  }
   if (!fields.length) return res.status(400).json({ error: 'No fields to update' });
   const result = await query(
     `UPDATE financial_accounts SET ${fields.join(', ')}

@@ -1,9 +1,12 @@
 import pdf from 'pdf-parse';
 import { normalizeDate, parseAmount, directionFromText } from './rowUtils.js';
-import { parseScbText } from './scbParser.js';
+import { parseScbStatement } from './scbParser.js';
+import { parseChainText, PARSER_VERSION } from './balanceChain.js';
+import { detectBanks, formatById } from './bankFormats.js';
+import { buildParseSummary } from './summary.js';
 
-const BANK_PARSERS = [
-  { bank: 'scb', parse: parseScbText },
+/** Line-heuristic parsers, only used when no header-driven parser accepts the text. */
+const LEGACY_PARSERS = [
   { bank: 'hdfc', parse: parseHdfcText },
   { bank: 'icici', parse: parseIciciText },
   { bank: 'sbi', parse: parseSbiText },
@@ -11,25 +14,66 @@ const BANK_PARSERS = [
   { bank: 'generic', parse: parseGenericTableText },
 ];
 
+function tagLegacy(rows) {
+  return rows.map((r) => ({ ...r, bank: 'legacy', parserVersion: PARSER_VERSION, confidence: 'heuristic' }));
+}
+
+/**
+ * Header/column-driven parse for the detected bank(s). A bank is accepted when its table header was
+ * found (any number of rows) or, with branding only, when at least 3 rows validate against the balance chain.
+ */
+function parseDetected(body) {
+  for (const d of detectBanks(body)) {
+    let result;
+    if (d.bank === 'scb') {
+      result = parseScbStatement(body);
+    } else {
+      const cfg = formatById(d.bank);
+      if (!cfg) continue;
+      result = parseChainText(body, cfg);
+    }
+    const accepted = d.header ? result.rows.length >= 1 : (result.stats?.chain ?? 0) >= 3;
+    if (accepted) return { ...result, detection: d };
+  }
+  return null;
+}
+
 /** Sync parse for tests and reuse after text extraction. */
 export function parsePdfText(text) {
   const body = text || '';
-  for (const { bank, parse } of BANK_PARSERS) {
-    const rows = parse(body);
-    if (rows.length >= 3) return { rows, bank };
+
+  const detected = parseDetected(body);
+  if (detected) {
+    const bank = detected.detection.bank;
+    return {
+      rows: detected.rows,
+      bank,
+      detection: detected.detection,
+      summary: buildParseSummary({ ...detected, bank, format: 'pdf' }),
+    };
   }
-  const fallback = parseGenericTableText(body);
+
+  for (const { bank, parse } of LEGACY_PARSERS) {
+    const rows = parse(body);
+    if (rows.length >= 3) {
+      const tagged = tagLegacy(rows);
+      return { rows: tagged, bank, summary: buildParseSummary({ rows: tagged, bank: 'legacy', format: 'pdf' }) };
+    }
+  }
+  const fallback = tagLegacy(parseGenericTableText(body));
+  const bank = fallback.length ? 'generic' : 'unknown';
   return {
     rows: fallback,
-    bank: fallback.length ? 'generic' : 'unknown',
+    bank,
+    summary: buildParseSummary({ rows: fallback, bank: fallback.length ? 'generic' : 'unknown', format: 'pdf' }),
   };
 }
 
 export async function parsePdfBuffer(buffer) {
   const data = await pdf(buffer);
   const text = data.text || '';
-  const { rows, bank } = parsePdfText(text);
-  return { rows, bank, textPreview: text.slice(0, 500) };
+  const { rows, bank, summary, detection } = parsePdfText(text);
+  return { rows, bank, summary, detection, textPreview: text.slice(0, 500) };
 }
 
 function parseHdfcText(text) {

@@ -1,0 +1,11 @@
+Holdings Statement for Stocks
+Name,Test Investor
+Unique Client Code,1234567890
+Summary
+Invested Value,"₹ 1,23,456.00"
+Closing Value,"₹ 1,45,000.00"
+
+Stock Name,ISIN,Quantity,Average buy price,Buy value,Closing price,Closed value,Unrealised P&L
+TATA CONSULTANCY SERVICES LTD,INE467B01029,4,"3,500.50","14,002.00","3,900.00","15,600.00","1,598.00"
+ITC LTD,INE154A01025,100,410.25,"41,025.00",430.10,"43,010.00","1,985.00"
+HDFC BANK LTD,INE040A01034,(0),1500,0,1600,0,0

@@ -1,0 +1,9 @@
+Equity Holdings Statement as on 2024-03-31
+Client ID,AB1234
+Summary
+Invested Value,47535.00
+Present Value,52495.00
+
+Symbol,ISIN,Sector,Quantity Available,Quantity Discrepant,Quantity Long Term,Quantity Pledged (Margin),Quantity Pledged (Loan),Average Price,Previous Closing Price,Unrealized P&L,Unrealized P&L Pct.
+INFY,INE009A01021,IT,10,0,10,2,0,1450.5,1520.25,697.5,4.81
+TATAMOTORS,INE155A01022,AUTO,20,0,0,0,0,600,950.75,7015,58.5

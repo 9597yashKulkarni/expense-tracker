@@ -10,6 +10,7 @@ import '../features/auth/login_page.dart';
 import '../features/auth/register_page.dart';
 import '../features/budgets/budgets_page.dart';
 import '../features/dashboard/dashboard_page.dart';
+import '../features/household/household_page.dart';
 import '../features/net_worth/net_worth_page.dart';
 import '../features/import/import_page.dart';
 import '../features/rules/rules_page.dart';
@@ -58,6 +59,7 @@ GoRouter createRouter(AuthState auth) {
           ),
           GoRoute(path: '/accounts', builder: (_, _) => const AccountsPage()),
           GoRoute(path: '/budgets', builder: (_, _) => const BudgetsPage()),
+          GoRoute(path: '/household', builder: (_, _) => const HouseholdPage()),
           GoRoute(path: '/net-worth', builder: (_, _) => const NetWorthPage()),
           GoRoute(path: '/import', builder: (_, _) => const ImportPage()),
           GoRoute(path: '/rules', builder: (_, _) => const RulesPage()),
