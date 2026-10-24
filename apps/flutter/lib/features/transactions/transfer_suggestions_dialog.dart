@@ -54,13 +54,13 @@ class _TransferSuggestionsDialogState extends State<TransferSuggestionsDialog> {
   }
 
   String _line(Map t) =>
-      '${formatDmy(t['bookedAt'])} · ${t['accountName'] ?? 'Account'} · ${formatPayeeLabel(t['payee'], maxLen: 40)}';
+      '${formatDmy(t['bookedAt'])} · ${t['accountName'] ?? 'Account'}${t['mine'] == false && t['ownerName'] != null ? " (${t['ownerName']})" : ''} · ${formatPayeeLabel(t['payee'], maxLen: 40)}';
 
   @override
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
     return AlertDialog(
-      title: const Text('Possible transfers between your accounts'),
+      title: const Text('Possible transfers between your accounts and shared household accounts'),
       content: SizedBox(
         width: 560,
         child: _loading

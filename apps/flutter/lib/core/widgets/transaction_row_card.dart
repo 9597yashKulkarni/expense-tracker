@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../utils/display_text.dart';
+import '../utils/format_date.dart';
 import '../utils/format_inr.dart';
 
 class TransactionRowCard extends StatelessWidget {
@@ -10,6 +11,7 @@ class TransactionRowCard extends StatelessWidget {
     required this.onTap,
     this.onDelete,
     this.onToggleTransfer,
+    this.onLinkTransfer,
     this.onTogglePersonal,
   });
 
@@ -17,6 +19,7 @@ class TransactionRowCard extends StatelessWidget {
   final VoidCallback onTap;
   final VoidCallback? onDelete;
   final VoidCallback? onToggleTransfer;
+  final VoidCallback? onLinkTransfer;
   final VoidCallback? onTogglePersonal;
 
   @override
@@ -110,6 +113,11 @@ class TransactionRowCard extends StatelessWidget {
                     ],
                     if (isTransfer) ...[
                       const SizedBox(height: 8),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 4,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
                       Container(
                         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
                         decoration: BoxDecoration(
@@ -123,11 +131,29 @@ class TransactionRowCard extends StatelessWidget {
                             Icon(Icons.swap_horiz, size: 14, color: Colors.blue.shade900),
                             const SizedBox(width: 4),
                             Text(
-                              'Transfer',
+                              t['transferPartner'] != null ? 'Transfer' : 'Transfer (unlinked)',
                               style: Theme.of(context).textTheme.labelSmall?.copyWith(color: Colors.blue.shade900),
                             ),
                           ],
                         ),
+                      ),
+                      if (t['transferPartner'] is Map)
+                        Text(
+                          'Linked: ${_partnerLabel(t['transferPartner'] as Map)} on ${formatDmy((t['transferPartner'] as Map)['bookedAt'])}',
+                          style: Theme.of(context).textTheme.labelSmall,
+                        )
+                      else if (onLinkTransfer != null)
+                        InkWell(
+                          onTap: onLinkTransfer,
+                          child: Text(
+                            'Unlinked transfer - Link',
+                            style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                                  color: Theme.of(context).colorScheme.primary,
+                                  decoration: TextDecoration.underline,
+                                ),
+                          ),
+                        ),
+                        ],
                       ),
                     ],
                     if (needsReview) ...[
@@ -230,4 +256,9 @@ class TransactionRowCard extends StatelessWidget {
     final i = int.tryParse(mm) ?? 0;
     return i >= 1 && i <= 12 ? names[i] : mm;
   }
+}
+
+String _partnerLabel(Map p) {
+  final owner = p['ownerName'];
+  return owner == null ? '${p['accountName']}' : '${p['accountName']} ($owner)';
 }

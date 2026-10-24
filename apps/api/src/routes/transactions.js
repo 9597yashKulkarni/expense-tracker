@@ -7,6 +7,18 @@ import { createCategorizeContext, resolveCategory, resolveCategoryDetailed } fro
 import { isUsableMerchantKey, merchantKey, merchantLabel } from '../services/merchant.js';
 import { assertCategoryMatchesDirection } from '../services/categoryValidation.js';
 import { periodClause, resolvePeriod } from '../services/period.js';
+import { householdIdOf, loadNameHints, matchNameHint, pairMerchantGroup } from '../services/transfers.js';
+import { sharedAccountsSql } from '../services/householdCore.js';
+
+/** Lateral join giving the linked partner row (own, or in a household-shared account and not personal). */
+const partnerJoin = (hParam) => `LEFT JOIN LATERAL (
+  SELECT pa.name AS account_name, p.booked_at, pu.display_name AS owner_name, p.user_id
+  FROM transactions p
+  JOIN financial_accounts pa ON pa.id = p.account_id
+  JOIN users pu ON pu.id = p.user_id
+  WHERE t.transfer_pair_id IS NOT NULL AND p.transfer_pair_id = t.transfer_pair_id AND p.id <> t.id
+    AND (p.user_id = t.user_id OR (p.is_personal = false AND p.account_id IN (${sharedAccountsSql(hParam)})))
+  LIMIT 1) tp ON true`;
 
 const router = Router();
 
@@ -48,16 +60,21 @@ router.get('/', requireAuth, async (req, res) => {
   if (req.query.isTransfer === 'true') where += ' AND t.is_transfer = true';
   else if (req.query.isTransfer === 'false') where += ' AND t.is_transfer = false';
   const total = await query(`SELECT COUNT(*)::int AS count FROM transactions t WHERE ${where}`, params);
+  const hid = await householdIdOf(req.userId);
+  params.push(hid);
+  const hParam = `$${params.length}`;
   params.push(limit, offset);
   const result = await query(
-    `SELECT t.id, t.account_id, t.category_id, t.booked_at, t.amount, t.direction,
+    `SELECT t.id, t.user_id, t.account_id, t.category_id, t.booked_at, t.amount, t.direction,
             t.payee, t.note, t.source, t.needs_review, t.created_at,
             t.is_transfer, t.transfer_pair_id, t.transfer_source, t.is_personal,
             c.name AS category_name, c.icon AS category_icon,
-            a.name AS account_name
+            a.name AS account_name,
+            tp.account_name AS partner_account, tp.booked_at AS partner_booked_at, tp.owner_name AS partner_owner, tp.user_id AS partner_user_id
      FROM transactions t
      LEFT JOIN categories c ON c.id = t.category_id
      JOIN financial_accounts a ON a.id = t.account_id
+     ${partnerJoin(hParam)}
      WHERE ${where}
      ORDER BY t.booked_at DESC, t.created_at DESC, t.id
      LIMIT $${params.length - 1} OFFSET $${params.length}`,
@@ -107,6 +124,7 @@ router.get('/review-groups', requireAuth, async (req, res) => {
   const names = await query('SELECT id, name FROM categories WHERE user_id = $1', [req.userId]);
   const nameById = new Map(names.rows.map((c) => [c.id, c.name]));
   const out = [];
+  const nameHints = await loadNameHints(req.userId);
   for (const g of top) {
     const t = g.sampleRow;
     const sug = await resolveCategoryDetailed(
@@ -126,6 +144,10 @@ router.get('/review-groups', requireAuth, async (req, res) => {
       accountNames: [...g.accounts],
       suggestedCategoryId: sug.categoryId,
       suggestedCategoryName: sug.categoryId ? nameById.get(sug.categoryId) ?? null : null,
+      transferHint: (() => {
+        const h = matchNameHint({ payee: t.payee, note: t.note }, nameHints);
+        return h ? { name: h.label, kind: h.kind } : null;
+      })(),
       suggestionSource: sug.categoryId ? (sug.source === 'heuristic' ? 'heuristic' : 'history') : null,
     });
   }
@@ -171,6 +193,23 @@ router.post('/review-groups/apply', requireAuth, async (req, res) => {
     }
   }
   res.json({ updated: result.rowCount });
+});
+
+const groupTransferSchema = z.object({
+  merchantKey: z.string().max(200),
+  direction: z.enum(['debit', 'credit']),
+});
+
+router.post('/review-groups/mark-transfers', requireAuth, async (req, res) => {
+  const parsed = groupTransferSchema.safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: parsed.error.flatten() });
+  res.json(await pairMerchantGroup(req.userId, { ...parsed.data, markAll: true }));
+});
+
+router.post('/review-groups/find-matches', requireAuth, async (req, res) => {
+  const parsed = groupTransferSchema.safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: parsed.error.flatten() });
+  res.json(await pairMerchantGroup(req.userId, { ...parsed.data, markAll: false }));
 });
 
 router.post('/', requireAuth, async (req, res) => {
@@ -365,16 +404,18 @@ router.patch('/:id/personal', requireAuth, async (req, res) => {
 
 async function fetchTxn(userId, id) {
   const result = await query(
-    `SELECT t.id, t.account_id, t.category_id, t.booked_at, t.amount, t.direction,
+    `SELECT t.id, t.user_id, t.account_id, t.category_id, t.booked_at, t.amount, t.direction,
             t.payee, t.note, t.source, t.needs_review, t.created_at,
             t.is_transfer, t.transfer_pair_id, t.transfer_source, t.is_personal,
             c.name AS category_name, c.icon AS category_icon,
-            a.name AS account_name
+            a.name AS account_name,
+            tp.account_name AS partner_account, tp.booked_at AS partner_booked_at, tp.owner_name AS partner_owner, tp.user_id AS partner_user_id
      FROM transactions t
      LEFT JOIN categories c ON c.id = t.category_id
      JOIN financial_accounts a ON a.id = t.account_id
+     ${partnerJoin('$3')}
      WHERE t.user_id = $1 AND t.id = $2`,
-    [userId, id],
+    [userId, id, await householdIdOf(userId)],
   );
   return mapTxn(result.rows[0]);
 }
@@ -383,6 +424,7 @@ function mapTxn(row) {
   const needsReview = row.needs_review;
   return {
     id: row.id,
+    userId: row.user_id,
     accountId: row.account_id,
     accountName: row.account_name,
     categoryId: row.category_id,
@@ -403,6 +445,13 @@ function mapTxn(row) {
     isTransfer: row.is_transfer ?? false,
     transferPairId: row.transfer_pair_id ?? null,
     transferSource: row.transfer_source ?? null,
+    transferPartner: row.partner_account
+      ? {
+          accountName: row.partner_account,
+          bookedAt: row.partner_booked_at,
+          ownerName: row.partner_user_id === row.user_id ? null : row.partner_owner,
+        }
+      : null,
   };
 }
 

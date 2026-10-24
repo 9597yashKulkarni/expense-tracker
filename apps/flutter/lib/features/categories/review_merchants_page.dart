@@ -110,6 +110,49 @@ class _ReviewMerchantsPageState extends State<ReviewMerchantsPage> {
     }
   }
 
+  Future<void> _markTransfers(_Entry e) async {
+    setState(() => e.busy = true);
+    try {
+      final res = await context.read<ApiClient>().post('/transactions/review-groups/mark-transfers', {
+        'merchantKey': e.group['merchantKey'],
+        'direction': e.direction,
+      });
+      if (!mounted) return;
+      final marked = (res['marked'] as num?)?.toInt() ?? 0;
+      final linked = (res['linked'] as num?)?.toInt() ?? 0;
+      setState(() => _entries.removeWhere((x) => x.key == e.key));
+      _snack('Marked $marked as transfers - linked $linked of $marked to a matching row. '
+          'The rest stay unlinked and out of income and spending.');
+    } catch (err) {
+      if (mounted) {
+        setState(() => e.busy = false);
+        _snack(err.toString());
+      }
+    }
+  }
+
+  Future<void> _findMatches(_Entry e) async {
+    setState(() => e.busy = true);
+    try {
+      final res = await context.read<ApiClient>().post('/transactions/review-groups/find-matches', {
+        'merchantKey': e.group['merchantKey'],
+        'direction': e.direction,
+      });
+      if (!mounted) return;
+      final linked = (res['linked'] as num?)?.toInt() ?? 0;
+      final total = (res['total'] as num?)?.toInt() ?? e.count;
+      _snack(linked == 0
+          ? 'Linked 0 of $total - no matching transaction found in your accounts or shared household accounts.'
+          : 'Linked $linked of $total as transfers.');
+      await _load();
+    } catch (err) {
+      if (mounted) {
+        setState(() => e.busy = false);
+        _snack(err.toString());
+      }
+    }
+  }
+
   Future<void> _applyAllSuggestions() async {
     final todo = [for (final e in _entries) if (_suggestionFor(e) != null) e];
     if (todo.isEmpty) {
@@ -214,6 +257,8 @@ class _ReviewMerchantsPageState extends State<ReviewMerchantsPage> {
                       });
                     },
                     onApply: (id) => _apply(e, id),
+                    onMarkTransfers: () => _markTransfers(e),
+                    onFindMatches: () => _findMatches(e),
                   );
                 },
               ),
@@ -234,6 +279,8 @@ class _MerchantCard extends StatelessWidget {
     required this.disabled,
     required this.onPick,
     required this.onApply,
+    required this.onMarkTransfers,
+    required this.onFindMatches,
   });
 
   final _Entry entry;
@@ -243,6 +290,8 @@ class _MerchantCard extends StatelessWidget {
   final bool disabled;
   final void Function(Map<String, dynamic>? c, bool created) onPick;
   final void Function(String categoryId) onApply;
+  final VoidCallback onMarkTransfers;
+  final VoidCallback onFindMatches;
 
   @override
   Widget build(BuildContext context) {
@@ -256,6 +305,7 @@ class _MerchantCard extends StatelessWidget {
     final src = entry.group['suggestionSource'];
     final srcText = src == 'history' ? 'from your history' : (src == 'heuristic' ? 'from keywords' : null);
     final busy = entry.busy || disabled;
+    final hint = entry.group['transferHint'] as Map?;
     final countLabel = entry.mixed ? 'all $side' : 'all ${entry.count}';
 
     final picker = CategoryPickerField(
@@ -325,6 +375,14 @@ class _MerchantCard extends StatelessWidget {
                 ],
               ),
             ],
+            if (hint != null) ...[
+              const SizedBox(height: 10),
+              ActionChip(
+                avatar: const Icon(Icons.swap_horiz, size: 16),
+                label: Text('Looks like a transfer from ${hint['name']} - mark $countLabel as transfers'),
+                onPressed: busy ? null : onMarkTransfers,
+              ),
+            ],
             const SizedBox(height: 10),
             if (compact) ...[
               picker,
@@ -338,6 +396,22 @@ class _MerchantCard extends StatelessWidget {
                   applyBtn,
                 ],
               ),
+            const SizedBox(height: 4),
+            Wrap(
+              spacing: 4,
+              children: [
+                TextButton.icon(
+                  onPressed: busy ? null : onMarkTransfers,
+                  icon: const Icon(Icons.swap_horiz, size: 18),
+                  label: Text(entry.mixed ? 'Mark all as transfers' : 'Mark all ${entry.count} as transfers'),
+                ),
+                TextButton.icon(
+                  onPressed: busy ? null : onFindMatches,
+                  icon: const Icon(Icons.link, size: 18),
+                  label: const Text('Find matching transactions'),
+                ),
+              ],
+            ),
           ],
         ),
       ),

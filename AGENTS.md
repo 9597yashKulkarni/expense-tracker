@@ -123,3 +123,5 @@ See `docs/IMPLEMENTATION.md` §6 (roadmap) and §9 (open decisions, known issues
 - Production hardening (rate limits, backups, TLS, encryption at rest), optional Account Aggregator.
 - No git remote yet for this repo; add one before pushing.
 - The old branch `cursor/expense-tracker-2c67` still exists on the original GitLab repo (`personal-daily-dashboard`) with the pre-extraction history.
+
+- Transfers can link across household members: `transfer_pair_id` works across users when both accounts are shared (`services/transfers.js`, `/transfers/*`, `GET /transactions/:id/link-candidates`, review-groups `mark-transfers` / `find-matches`). Dates in UI text use `formatDmy` (DD-Mon-YYYY).

@@ -17,6 +17,7 @@ import '../../core/widgets/transaction_row_card.dart';
 import '../categories/category_picker.dart';
 import 'personal_dialog.dart';
 import 'transaction_labels.dart';
+import 'link_candidates_dialog.dart';
 import 'transfer_suggestions_dialog.dart';
 
 class TransactionsPage extends StatefulWidget {
@@ -489,6 +490,9 @@ class _TransactionsPageState extends State<TransactionsPage> {
                     onTap: () => _fixCategory(t),
                     onDelete: () => _deleteTxn(t['id'] as String),
                     onToggleTransfer: () => _toggleTransfer(t),
+                    onLinkTransfer: () async {
+                      if (await showLinkCandidatesDialog(context, t)) _load();
+                    },
                     onTogglePersonal: () async {
                       if (await showPersonalDialog(context, context.read<ApiClient>(), t)) _load();
                     },

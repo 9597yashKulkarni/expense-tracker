@@ -4,6 +4,7 @@ import { requireAuth } from '../middleware/auth.js';
 import {
   acceptSuggestions,
   getTransferSuggestions,
+  linkCandidates,
   pairTransactions,
   runTransferDetection,
   setTransferFlag,
@@ -36,6 +37,15 @@ router.post('/pair', requireAuth, async (req, res) => {
   try {
     await pairTransactions(req.userId, parsed.data.txnIdA, parsed.data.txnIdB);
     res.json({ ok: true });
+  } catch (e) {
+    fail(res, e);
+  }
+});
+
+transactionTransferRouter.get('/:id/link-candidates', requireAuth, async (req, res) => {
+  if (!z.string().uuid().safeParse(req.params.id).success) return res.status(400).json({ error: 'Invalid request' });
+  try {
+    res.json(await linkCandidates(req.userId, req.params.id));
   } catch (e) {
     fail(res, e);
   }
