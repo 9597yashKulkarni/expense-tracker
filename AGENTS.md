@@ -31,11 +31,11 @@ cd apps/flutter
 flutter build web --release --pwa-strategy=none
 python3 tool/serve_web.py 8088        # open http://127.0.0.1:8088
 
-# Migrations: no runner. init.sql only has the schema through 004; apply 005, 006, 007 by hand as the DB owner:
-#   psql -d expense_tracker -f apps/api/db/005_household.sql   (then 006_investments.sql, 007_parser_metadata.sql)
+# Migrations: no runner. init.sql only has the schema through 004; apply 005 to 010 by hand as the DB owner:
+#   psql -d expense_tracker -f apps/api/db/005_household.sql   (then 006 to 010; after 008 run node apps/api/scripts/backfill-merchant-keys.mjs)
 
 # Tests (needs Node 18+; the default shell node may be v14 - use the nvm v22 one)
-cd apps/api && npm run test           # node --test, 120 tests; household.live.test.js needs the API on :4000 and self-skips without it
+cd apps/api && npm run test           # node --test, 199 tests; household.live.test.js needs the API on :4000 and self-skips without it
 cd apps/flutter && flutter analyze lib && flutter test
 ```
 
@@ -65,7 +65,9 @@ apps/api/src
     importBatch.js         batch import: sort, occurrence index, watermark, replace mode, insert
     insertTransaction.js   categorise + dedupe + insert
     dedupe.js              sha256 key (user, account, date, amount, direction, ref|payee [, |#n])
-    categorize.js          user rules (direction-aware via category kind) -> heuristics -> null (needs review)
+    categorize.js          user rules (direction-aware via category kind) -> merchant history -> heuristics -> null (needs review)
+    merchant.js            merchant_key for history lookups and review groups
+    transfers.js, balances.js   internal-transfer pairing; balance snapshots (import/manual)
     categoryHeuristics.js  built-in keyword -> category slug (kind must match direction)
     categoryValidation.js  debit -> expense category, credit -> income category
     parsers/               pdfParser (detect bank -> header-driven parse -> legacy line fallback), balanceChain (shared
@@ -75,7 +77,7 @@ apps/api/src
     householdCore/Service/Views.js   household rules (sharedAccountsSql consent), membership + invites, merged views
     investments/           casParser, brokerParser, navRefresh (AMFI), holdingsImport (idempotent via import_key),
                            pdfText (pdfjs-dist, password PDFs), common
-  db/                      init.sql (through 004) + 002..007 migrations applied by hand; db.js returns DATE as 'YYYY-MM-DD'
+  db/                      init.sql (through 004) + 002..007 migrations applied by hand (through 010); db.js returns DATE as 'YYYY-MM-DD'
 apps/flutter/lib
   core/                    api client, auth state, theme, layout (adaptive_shell, breakpoints), models/period.dart,
                            widgets (period_bar, page_header, category_breakdown_list, transaction_row_card, ...)
@@ -96,6 +98,10 @@ Key behaviours worth remembering:
 - **Re-parse:** rows keep `raw_text` plus `parser_bank`, `parser_version` (2) and `prev_balance` (migration 007). `POST /imports/reparse` is a dry run unless `dryRun: false`; it applies only chain-validated, explicit-column or email re-reads, never touches manual rows, keeps categories unless the kind no longer fits the direction, and reports dedupe collisions instead of forcing them. Rows from before 007 are recognised only by the shape of their raw text.
 - **Household:** max 6 members, one household per user; invite codes like `ABCD-EFGH` are single use and valid 7 days. An account is visible to the household only when `share_with_household` is on, `household_id` matches **and** its owner is a current member (`sharedAccountsSql`, the one place that decides this). `household_id` is derived server-side from membership, never from client input. Household views are read-only; budgets are keyed by category slug and only the owner can write them.
 - **Investments:** CAS PDFs (CAMS/KFintech, NSDL/CDSL) go through `pdfjs-dist` so a password can be supplied (`PDF_PASSWORD_REQUIRED` / `PDF_PASSWORD_INCORRECT`); broker files cover Zerodha, Groww, Upstox, ICICI Direct, HDFC Securities and a generic table. Import is idempotent (`holdings.import_key`, update never delete, manual rows adopted). Only **mutual funds** refresh prices (AMFI NAVAll, cached 3 h); there is **no stock/ETF quote source**.
+- **Categories and review:** custom categories (`/categories`), `merchant_key`-based history categorisation, review by merchant (`/review-merchants`). Eval numbers (`scripts/categorisation-eval.mjs`) are on synthetic data.
+- **Joint / personal / transfers:** `link-joint` shares one `joint_group_id`; `householdTransactionsSql` dedupes joint copies (misses differently-worded payees). `is_personal` (+ `personal_merchants`, `default_personal`) hides a row from the household, only the marking partner's copy. `is_transfer` rows (auto pairing by amount/date/account only; manual un-flag sticks) are excluded from totals, budgets and household views.
+- **Balances:** `balance_snapshots.source` import|manual; import balance needs the parser's per-row balance. Dashboard summary has `byAccount` and `accountBalances`.
+- Not visually verified: Transfer badge, suggestions dialog, joint picker, categories pages.
 - **Dates:** `DATE` columns are `'YYYY-MM-DD'` strings (pg type parser in `db.js`); do not turn them into `Date` objects server-side (that caused the IST one-day-early bug).
 - **Periods:** dashboard defaults to the current month; transactions default to unbounded when called without parameters via the API, and to the current month in the Flutter page. Budgets are month-only.
 - **Pagination:** `GET /transactions?limit=&offset=` plus the `X-Total-Count` header; the Flutter list has "Load more".
@@ -103,7 +109,7 @@ Key behaviours worth remembering:
 
 ## Priorities (set by the user on 2026-10-24)
 
-1. **First priority (MVP built in `1c21c1f`, unverified on real documents):** re-parse job from stored raw text, more bank statement formats (HDFC, ICICI, SBI, Axis, Kotak), Phase 3 household (create/join/invites, per-account share consent, merged spending dashboard, merged net worth, optional household budgets), Phase 4 investments (CAS PDF import, manual NAV/price refresh, broker holdings import). Everything is covered by synthetic fixtures and tests (120 passing); none of the non-SCB bank layouts, CAS layouts or broker exports has been run on a real file. Ask the user to try real files and report mismatches.
+1. **First priority (MVP built in `1c21c1f`, unverified on real documents):** re-parse job from stored raw text, more bank statement formats (HDFC, ICICI, SBI, Axis, Kotak), Phase 3 household (create/join/invites, per-account share consent, merged spending dashboard, merged net worth, optional household budgets), Phase 4 investments (CAS PDF import, manual NAV/price refresh, broker holdings import). Everything is covered by synthetic fixtures and tests (199 passing); none of the non-SCB bank layouts, CAS layouts or broker exports has been run on a real file. Ask the user to try real files and report mismatches.
 2. **Second priority:** production readiness (Phase 5), Account Aggregator (Phase 6), monetisation.
 3. **Dropped for now:** Android SMS ingestion (dropped for now - iOS cannot read SMS and the user wants iOS parity). Email forwarding and statement upload are the ingestion paths.
 

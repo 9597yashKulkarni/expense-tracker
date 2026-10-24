@@ -86,9 +86,13 @@ Web uses hover-friendly controls and selectable text; it is **not** a fixed mobi
 - **Import:** bank statements (PDF, Excel, CSV) with bank detection (Standard Chartered, HDFC, ICICI, SBI, Axis, Kotak), a parse summary and a running-balance check before anything is saved; forwarded bank-alert emails; a **re-check** of earlier imports against the latest parser.
 - **Spending:** month, year and all-time views, categories and rules, budgets, a review queue for uncategorised rows.
 - **Household:** up to 6 members, per-account sharing consent, merged spending, transactions and net worth, owner-set household budgets.
+- **Categories:** custom categories with emoji, history-based categorisation per merchant, and a review-by-merchant screen.
+- **Joint accounts and personal rows:** link a joint account so household totals count it once, mark transactions or merchants personal to keep them out of the household.
+- **Internal transfers:** matching debit/credit pairs between your accounts are flagged and excluded from totals, budgets and household views; suggestions need your confirmation.
+- **Bank balances:** per-account balances from imports or manual entry, shown as bank cards on the dashboard with a by-account view.
 - **Investments:** import CAMS/KFintech and NSDL/CDSL CAS PDFs (password supported) and broker holdings files (Zerodha, Groww and others); mutual fund prices refresh from AMFI.
 
-**Not yet verified on real documents:** the bank layouts other than Standard Chartered, the CAS layouts and password convention, and the broker export headers were built from public layouts and synthetic fixtures. Stocks and ETFs have no live quote source; only mutual funds refresh (AMFI). Try your own files and check the parse summary.
+**Not yet verified on real documents:** the bank layouts other than Standard Chartered, the CAS layouts and password convention, and the broker export headers were built from public layouts and synthetic fixtures. Categorisation accuracy numbers are synthetic, joint-account dedupe misses differently-worded payees, and the new transfer, joint-picker and category screens were not visually checked. Stocks and ETFs have no live quote source; only mutual funds refresh (AMFI). Try your own files and check the parse summary.
 
 ## Roadmap
 

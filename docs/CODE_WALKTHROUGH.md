@@ -131,6 +131,9 @@ Homebrew Postgres alternative: create the database and run `psql … -f apps/api
 | `005_household.sql` | Before using households | Unique index `uq_household_members_user` (one household per user), `household_invites`, `household_budgets`, and the trigger `household_clear_sharing` (when a `household_members` row is deleted, that user's accounts get `share_with_household = false, household_id = NULL`). Idempotent; ends with grants for role `expense` |
 | `006_investments.sql` | Before using the investments hub | Extra `holdings` columns (`holding_type`, `isin`, `cost_value_inr`, `amc_or_broker`, `folio_or_client_id`, `price_source`, `price_as_of`, `source`, `import_key`, `updated_at`) with CHECK constraints, back-fills `price_source = 'manual'` for old priced rows, partial unique index `holdings_import_key_uidx`, `price_refresh_log`. Idempotent and additive; grants |
 | `007_parser_metadata.sql` | Before using re-check | `transactions.parser_bank`, `parser_version`, `prev_balance` and a partial index for `statement`/`email` rows. Nothing is back-filled. Idempotent; grants |
+| `008_categorisation.sql` | `transactions.merchant_key` + index, unique category name per user/kind |
+| `009_transfers_joint_personal.sql` | `is_transfer`, `transfer_pair_id`, `transfer_source`, `is_personal`; `joint_group_id`, `default_personal`; `personal_merchants` |
+| `010_balance_snapshot_source.sql` | `balance_snapshots.source` (`import` / `manual`) |
 
 There is no migration runner. Files are applied by hand with `psql`, as the table owner (`psql -d expense_tracker -f apps/api/db/005_household.sql`). `init.sql` contains the schema up to 004 only, so a fresh database applies `init.sql` and then 005, 006, 007. The household, investments and re-parse routes fail with a SQL error if their migration is missing; only `importStatementBatch` tolerates a missing 007 (it catches Postgres error `42703` when writing the parser metadata).
 
@@ -488,6 +491,23 @@ All pure parsers sit in `services/investments/`; the only database code is `hold
   - `categoryOutcome`: a row keeps its category when the category kind still fits the (possibly new) direction; otherwise `resolveCategory` is run again and the effect is reported as `replaced`, `cleared`, `assigned` or `still_uncategorised`.
   - `runReparse`: loads the caller's `statement`/`email` rows (optionally one account and a date range), evaluates them, and builds `changes[]` (old/new values, `fields`, `confidence`, `categoryImpact`), `skippedReasons[]` (with readable labels) and `collisionRows[]`. A dry run only returns that preview. Applying uses one client transaction with `SAVEPOINT reparse_row` per row: it updates date, amount, direction, payee, `dedupe_key`, category, `needs_review` and the parser metadata, moves the account's `last_import_fingerprint` if it pointed at the old key, and rolls back to the savepoint on a unique-key clash (counted as a collision). Unchanged rows that had no parser metadata are stamped with `parser_bank` / `parser_version` / `prev_balance`. Manual rows are never selected (`source IN ('statement','email')`).
 - Limits: only trusted re-derivations are applied; rows from before migration 007 are recognised only when their raw text identifies the parser (SCB chunks, spreadsheets, emails); the preview is capped at 500 changes. `test/live/reparse_live.mjs` exercises it against a running API (section 9).
+
+### 4.19 Categories, merchants and review: `routes/categories.js`, `services/merchant.js`, `services/categorize.js`
+
+- `merchant.js`: `merchantKey(payee, rawText)` builds a stable lower-case key (reference segments and noise tokens stripped), `merchantLabel` for display, `isUsableMerchantKey` (an empty key `''` means unusable). Stored in `transactions.merchant_key` (migration 008, backfill with `scripts/backfill-merchant-keys.mjs`).
+- `categorize.js`: order is user rules, then **history** (the user's earlier categorisation of the same merchant key, direction-aware), then `categoryHeuristics.js` keywords, else `needs_review`.
+- `routes/categories.js`: list (with counts), create (emoji, kind, unique per user/kind/lower(name)), `PATCH`, `DELETE`. `defaultCategories.js` seeds the built-ins.
+- `routes/transactions.js`: `review-count`, `review-groups` (uncategorised rows grouped by merchant key) and `review-groups/apply` (categorise a whole group, optionally creating a rule); `PATCH /:id/category` can apply to similar rows.
+- `scripts/categorisation-eval.mjs` scores the pipeline on `categorisation-eval.data.json`; the data is synthetic, so the numbers are indicative only.
+- Flutter: `features/categories/` (`categories_page.dart` at `/categories`, `review_merchants_page.dart` at `/review-merchants`, `category_picker`, `create_category_dialog`, `emoji_picker`).
+
+### 4.20 Joint accounts, personal rows, transfers and balances
+
+- **Joint accounts** (`routes/accounts.js`, `householdCore.js`): `joint-candidates`, `POST/DELETE /accounts/:id/link-joint` set a shared `joint_group_id` (migration 009). `householdTransactionsSql` collapses the copies of a joint account by date, amount, direction and payee, so a payee worded differently by each bank is not deduped.
+- **Personal** (`PATCH /transactions/:id/personal`): sets `is_personal` and can remember the merchant in `personal_merchants`; `financial_accounts.default_personal` marks new rows personal. Personal rows are left out of household views; on a joint account only the marking partner's copy is hidden. `insertTransaction.js` applies both at insert.
+- **Transfers** (`services/transfers.js`, `routes/transfers.js`): `detectTransferPairs` pairs opposite-direction rows of equal amount on different accounts within 2 days (`AUTO_WINDOW_DAYS`); `suggestTransfers` widens to 5 days for user confirmation; `looksLikeSelfTransfer` reads narration. Pairs share `transfer_pair_id` with `transfer_source` auto or manual; `setTransferFlag` toggles one row and a manual un-flag is not re-paired. `is_transfer` rows are excluded from dashboard totals, budgets and household views.
+- **Account filter and balances**: `GET /transactions?accountId=`; `dashboard/summary` returns `byAccount` and `accountBalances`. `services/balances.js` records `balance_snapshots` with `source` (`import` from the last row's printed balance via `closingBalanceFromRows`, or `manual`; migration 010); routes in `routes/accountBalances.js` (`GET/POST /accounts/:id/balances`). Without a per-row balance the import records none.
+- Flutter: `dashboard/bank_cards.dart`, `transactions/personal_dialog.dart`, `transfer_suggestions_dialog.dart`, the Transfer badge in `transaction_row_card.dart`, the joint picker in `accounts_page.dart`. These were not visually verified.
 
 ---
 
@@ -1260,7 +1280,7 @@ The route and file names stay `net-worth` / `net_worth_page.dart`, but the page 
 
 | Path | Purpose |
 |------|---------|
-| `init.sql` | Schema through migration 004 for a fresh database (apply 005 to 007 afterwards) |
+| `init.sql` | Schema through migration 004 for a fresh database (apply 005 to 010 afterwards) |
 | `002_rules_import_review.sql` | Adds `needs_review`, `last_import_fingerprint`, `category_rules` to an older database |
 | `003_grants_expense_role.sql` | Grants for role `expense` (run as superuser on Homebrew Postgres) |
 | `004_email_ingestion.sql` | Adds inbound email token, default account and `email_ingest_log` to an older database |
@@ -1317,6 +1337,11 @@ The route and file names stay `net-worth` / `net_worth_page.dart`, but the page 
 | `services/parsers/narration.js` | `payeeFromNarration` |
 | `services/parsers/summary.js` | `buildParseSummary` for the upload preview |
 | `services/parsers/reparseRow.js` | `inferParserBank`, `rederiveRow`, balance candidates for stored rows |
+| `services/merchant.js` | `merchantKey`, `merchantLabel`, `isUsableMerchantKey` |
+| `services/transfers.js` | Transfer pairing, suggestions, manual pair / flag |
+| `services/balances.js` | Balance snapshots (import / manual), latest per account |
+| `routes/transfers.js`, `routes/accountBalances.js` | `/transfers/*`, `/accounts/:id/balances` |
+| `scripts/` | `backfill-merchant-keys.mjs`, `categorisation-eval.mjs` + synthetic data |
 | `services/parsers/scbParser.js` | Standard Chartered statement parser (collapse, balance chain, balance-movement fallback, payee shortening, `deriveScbChunk` / `rederiveScbChunk`) |
 
 ### 13.3 `apps/api/test/` and config
@@ -1398,3 +1423,4 @@ The route and file names stay `net-worth` / `net_worth_page.dart`, but the page 
 | 2026-10-24 | Initial walkthrough covering the database, API, ingestion pipeline, categorisation, parsers (including the Standard Chartered deep dive), inbound email, tests, the Flutter app, end-to-end flows, design decisions and the per-file index, written against the code as of pass 4 (SCB column parser, UI/UX overhaul, category drill-down, apply-all direction fix). |
 | 2026-10-24 | Pass 5. New section 4.15 (`services/period.js`); rewrote the `GET /transactions` (period, pagination, `X-Total-Count`) and `GET /dashboard/summary` (period, `monthlyTrend`, available months/years) descriptions; `importStatementBatch` now covers `replace` and occurrence indexes (5.2, 5.4); categorisation is direction/kind-aware (6.1–6.3); SCB balance-movement fallback and payee fixes (7.5, fixture now yields six rows); tests 12 to 18 (section 9, needs Node 18+); Flutter: `Period`, `PeriodBar`, `_TrendPanel`, transaction pagination, add-dialog date picker, replace switch, Rules in the nav, net worth on the design system, custom `_SideNav`; new flows 11.5 and 11.6; per-file index and design decisions updated. |
 | 2026-10-24 | Pass 6 (commit `1c21c1f`). New sections 4.16 (household), 4.17 (investments), 4.18 (re-parse) and 7.6 to 7.9 (balance-chain engine, bank formats and detection, narration / summary / re-parse row, the DATE fix from the parsers' side); migrations 005 to 007 (2.2, 3) and the `DATE`-as-string parser (4.2); `GET /transactions` / accounts / holdings / imports route changes; parsing rewritten (`rowUtils` and `excelParser` for spreadsheets, `pdfParser` detection flow, SCB confidence tags and 1,500-character raw text); tests 18 to 120 across 7 files (section 9, including the live household test and the manual re-parse script); Flutter: `ApiException.code`, `uploadMultipart`, `/household` route, `_CompactNav` with a More sheet, Import tabs (parse summary, re-check), Accounts share switch, Investments hub and the five household sections; new flows 11.8 to 11.10; design decisions and the per-file index updated. Real bank, CAS and broker layouts, the Kotak header words and the CAS password convention could not be verified. |
+| 2026-10-24 | Pass 7. New sections 4.19 (categories, merchant keys, history categorisation, review by merchant) and 4.20 (joint accounts, personal rows, transfers, account filter, bank balances); migrations 008 to 010 and new services / routes / scripts in the per-file index. Limitations: joint dedupe misses differently-worded payees, personal hides one copy, transfer pairing matches amount/date/account only, import balance needs a per-row balance, eval data is synthetic, new Flutter UI not visually verified. |
