@@ -79,7 +79,7 @@ router.get('/review-groups', requireAuth, async (req, res) => {
   const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 50, 1), 200);
   const rows = await query(
     `SELECT id, payee, note, raw_text, direction, amount, booked_at, COALESCE(merchant_key, '') AS merchant_key,
-            (SELECT fa.name FROM financial_accounts fa WHERE fa.id = transactions.account_id) AS account_name
+            (SELECT CASE WHEN fa.institution IS NULL OR fa.institution = '' OR position(lower(fa.institution) in lower(fa.name)) > 0 THEN fa.name ELSE fa.institution || ' ' || fa.name END FROM financial_accounts fa WHERE fa.id = transactions.account_id) AS account_name
      FROM transactions
      WHERE user_id = $1 AND (needs_review = true OR category_id IS NULL)
      ORDER BY booked_at DESC, created_at DESC`,
