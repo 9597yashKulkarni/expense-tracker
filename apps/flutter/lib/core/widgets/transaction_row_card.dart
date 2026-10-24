@@ -9,17 +9,22 @@ class TransactionRowCard extends StatelessWidget {
     required this.transaction,
     required this.onTap,
     this.onDelete,
+    this.onToggleTransfer,
+    this.onTogglePersonal,
   });
 
   final Map<String, dynamic> transaction;
   final VoidCallback onTap;
   final VoidCallback? onDelete;
+  final VoidCallback? onToggleTransfer;
+  final VoidCallback? onTogglePersonal;
 
   @override
   Widget build(BuildContext context) {
     final t = transaction;
     final debit = t['direction'] == 'debit';
     final needsReview = t['needsReview'] == true;
+    final isTransfer = t['isTransfer'] == true;
     final dateStr = '${t['bookedAt']}'.split('T').first;
     final parts = dateStr.split('-');
     final dayLabel = parts.length == 3 ? parts[2] : '';
@@ -84,6 +89,47 @@ class TransactionRowCard extends StatelessWidget {
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                     ),
+                    if (t['isPersonal'] == true) ...[
+                      const SizedBox(height: 6),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                        decoration: BoxDecoration(
+                          color: Theme.of(context).colorScheme.surfaceContainerHighest,
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(Icons.lock_outline, size: 12, color: Theme.of(context).colorScheme.onSurfaceVariant),
+                            const SizedBox(width: 4),
+                            Text('Personal - not in household',
+                                style: Theme.of(context).textTheme.labelSmall),
+                          ],
+                        ),
+                      ),
+                    ],
+                    if (isTransfer) ...[
+                      const SizedBox(height: 8),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                        decoration: BoxDecoration(
+                          color: Colors.blue.shade50,
+                          borderRadius: BorderRadius.circular(8),
+                          border: Border.all(color: Colors.blue.shade200),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(Icons.swap_horiz, size: 14, color: Colors.blue.shade900),
+                            const SizedBox(width: 4),
+                            Text(
+                              'Transfer',
+                              style: Theme.of(context).textTheme.labelSmall?.copyWith(color: Colors.blue.shade900),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
                     if (needsReview) ...[
                       const SizedBox(height: 8),
                       Container(
@@ -119,6 +165,32 @@ class TransactionRowCard extends StatelessWidget {
                           : const Color(0xFF15803D),
                     ),
                   ),
+                  if (onTogglePersonal != null)
+                    IconButton(
+                      visualDensity: VisualDensity.compact,
+                      iconSize: 20,
+                      tooltip: t['isPersonal'] == true
+                          ? 'Include in household views'
+                          : 'Mark as personal (not household)',
+                      onPressed: onTogglePersonal,
+                      icon: Icon(
+                        t['isPersonal'] == true ? Icons.person : Icons.person_outline,
+                        color: Theme.of(context).colorScheme.outline,
+                      ),
+                    ),
+                  if (onToggleTransfer != null)
+                    IconButton(
+                      visualDensity: VisualDensity.compact,
+                      iconSize: 20,
+                      tooltip: isTransfer
+                          ? 'Not a transfer - count it as normal spending/income'
+                          : 'Mark as transfer between my own accounts',
+                      onPressed: onToggleTransfer,
+                      icon: Icon(
+                        Icons.swap_horiz,
+                        color: isTransfer ? Colors.blue.shade700 : Theme.of(context).colorScheme.outline,
+                      ),
+                    ),
                   if (onDelete != null)
                     IconButton(
                       visualDensity: VisualDensity.compact,

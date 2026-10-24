@@ -24,14 +24,15 @@ export async function insertTransaction(userId, input) {
     ));
   }
   const needsReview = !categoryId;
+  const isPersonal = await shouldBePersonal(userId, input.accountId, key);
   const dedupeKey = makeTransactionDedupeKey(userId, input);
 
   try {
     const result = await query(
       `INSERT INTO transactions
          (user_id, account_id, category_id, booked_at, amount, direction,
-          payee, note, source, dedupe_key, raw_text, needs_review, merchant_key)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+          payee, note, source, dedupe_key, raw_text, needs_review, merchant_key, is_personal)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
        RETURNING id`,
       [
         userId,
@@ -47,6 +48,7 @@ export async function insertTransaction(userId, input) {
         input.rawText ?? null,
         needsReview,
         key,
+        isPersonal,
       ],
     );
     noteCategorised(input.categorizeCtx, key, input.direction ?? 'debit', categoryId, input.bookedAt);
@@ -55,4 +57,17 @@ export async function insertTransaction(userId, input) {
     if (e.code === '23505') return { status: 'duplicate', dedupeKey };
     throw e;
   }
+}
+
+/** New rows are personal when their account defaults to personal or the merchant is marked personal. */
+async function shouldBePersonal(userId, accountId, key) {
+  const r = await query(
+    `SELECT (
+       COALESCE((SELECT default_personal FROM financial_accounts WHERE id = $2 AND user_id = $1), false)
+       OR ($3::text IS NOT NULL AND EXISTS (
+            SELECT 1 FROM personal_merchants WHERE user_id = $1 AND merchant_key = $3))
+     ) AS p`,
+    [userId, accountId, key || null],
+  );
+  return r.rows[0].p === true;
 }

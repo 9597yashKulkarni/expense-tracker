@@ -2,6 +2,8 @@ import { query } from '../db.js';
 import { fingerprintFromRow } from './dedupe.js';
 import { createCategorizeContext } from './categorize.js';
 import { insertTransaction } from './insertTransaction.js';
+import { closingBalanceFromRows, recordImportBalance } from './balances.js';
+import { runTransferDetection } from './transfers.js';
 import { isPlausibleTxnAmount } from './parsers/rowUtils.js';
 
 /**
@@ -149,7 +151,13 @@ export async function importStatementBatch({
     );
   }
 
+  const closing = closingBalanceFromRows(rows);
+  if (closing) await recordImportBalance(userId, accountId, closing.asOf, closing.balance);
+  let transfersPaired = 0;
+  if (inserted > 0) ({ paired: transfersPaired } = await runTransferDetection(userId));
+
   return {
+    transfersPaired,
     inserted,
     replaced,
     duplicates,

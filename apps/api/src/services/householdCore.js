@@ -189,3 +189,67 @@ export function budgetStatus(limit, spent) {
     alert,
   };
 }
+
+/**
+ * Transactions as seen in merged household views: shared accounts only, personal and transfer rows
+ * removed, and rows duplicated across accounts of the same joint group counted once.
+ * Dedupe key = (joint group, booked_at, amount, direction, merchant key/payee); identical repeats
+ * inside one account get an occurrence index so genuine repeats are kept, and the copy is taken
+ * from the lowest account id that has that occurrence. Non-joint accounts are never touched.
+ */
+export function householdTransactionsSql(householdParam = '$1') {
+  return `SELECT x.* FROM (
+    SELECT t.*, a.joint_group_id,
+      CASE WHEN a.joint_group_id IS NULL THEN true ELSE
+        t.account_id::text = MIN(t.account_id::text) OVER (
+          PARTITION BY a.joint_group_id, t.booked_at, t.amount, t.direction,
+                       COALESCE(NULLIF(t.merchant_key, ''), lower(t.payee), ''), t.occ)
+      END AS keep
+    FROM (
+      SELECT t0.*, row_number() OVER (
+        PARTITION BY t0.account_id, t0.booked_at, t0.amount, t0.direction,
+                     COALESCE(NULLIF(t0.merchant_key, ''), lower(t0.payee), '')
+        ORDER BY t0.created_at, t0.id) AS occ
+      FROM transactions t0
+      WHERE t0.account_id IN (${sharedAccountsSql(householdParam)})
+        AND t0.is_personal = false AND t0.is_transfer = false
+    ) t
+    JOIN financial_accounts a ON a.id = t.account_id
+  ) x WHERE x.keep`;
+}
+
+const jointKey = (r) =>
+  [r.joint_group_id, r.booked_at, Number(r.amount), r.direction, r.merchant_key || String(r.payee ?? '').toLowerCase()].join('|');
+
+/** In-memory twin of householdTransactionsSql's dedupe (test oracle). Rows carry joint_group_id. */
+export function dedupeJointTransactions(rows) {
+  const seen = new Map();
+  const occ = new Map();
+  const tagged = rows.map((r) => {
+    if (!r.joint_group_id) return { r, occ: 0 };
+    const perAcct = `${r.account_id}|${jointKey(r)}`;
+    const k = (occ.get(perAcct) ?? 0) + 1;
+    occ.set(perAcct, k);
+    const gk = `${jointKey(r)}|${k}`;
+    const cur = seen.get(gk);
+    if (cur === undefined || String(r.account_id) < cur) seen.set(gk, String(r.account_id));
+    return { r, occ: k };
+  });
+  return tagged
+    .filter(({ r, occ: k }) => !r.joint_group_id || String(r.account_id) === seen.get(`${jointKey(r)}|${k}`))
+    .map(({ r }) => r);
+}
+
+/** Latest-balance net worth rows: keep one account per joint group (the most recent snapshot). */
+export function dedupeJointNetWorthRows(rows) {
+  const best = new Map();
+  for (const r of rows) {
+    if (!r.joint_group_id) continue;
+    const cur = best.get(r.joint_group_id);
+    const d = r.snapshot_date ?? '';
+    if (!cur || d > (cur.snapshot_date ?? '') || (d === (cur.snapshot_date ?? '') && String(r.account_id) < String(cur.account_id))) {
+      best.set(r.joint_group_id, r);
+    }
+  }
+  return rows.filter((r) => !r.joint_group_id || best.get(r.joint_group_id) === r);
+}

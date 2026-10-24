@@ -55,6 +55,7 @@ GoRouter createRouter(AuthState auth) {
                 initialPeriod: Period.fromQuery(q),
                 initialCategoryId: q['categoryId'],
                 initialCategoryName: q['categoryName'],
+                initialAccountId: q['accountId'],
                 initialReviewOnly: q['needsReview'] == 'true',
               );
             },

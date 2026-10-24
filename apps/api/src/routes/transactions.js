@@ -40,11 +40,19 @@ router.get('/', requireAuth, async (req, res) => {
     params.push(String(categoryId));
     where += ` AND t.category_id = $${params.length}`;
   }
+  const accountId = req.query.accountId;
+  if (accountId && /^[0-9a-f-]{36}$/i.test(String(accountId))) {
+    params.push(String(accountId));
+    where += ` AND t.account_id = $${params.length}`;
+  }
+  if (req.query.isTransfer === 'true') where += ' AND t.is_transfer = true';
+  else if (req.query.isTransfer === 'false') where += ' AND t.is_transfer = false';
   const total = await query(`SELECT COUNT(*)::int AS count FROM transactions t WHERE ${where}`, params);
   params.push(limit, offset);
   const result = await query(
     `SELECT t.id, t.account_id, t.category_id, t.booked_at, t.amount, t.direction,
             t.payee, t.note, t.source, t.needs_review, t.created_at,
+            t.is_transfer, t.transfer_pair_id, t.transfer_source, t.is_personal,
             c.name AS category_name, c.icon AS category_icon,
             a.name AS account_name
      FROM transactions t
@@ -313,10 +321,50 @@ router.patch('/:id/category', requireAuth, async (req, res) => {
   res.json({ ...(await fetchTxn(req.userId, req.params.id)), similarUpdated });
 });
 
+const personalPatchSchema = z.object({
+  isPersonal: z.boolean(),
+  applyToMerchant: z.boolean().optional(),
+});
+
+router.patch('/:id/personal', requireAuth, async (req, res) => {
+  const parsed = personalPatchSchema.safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: parsed.error.flatten() });
+  const { isPersonal, applyToMerchant } = parsed.data;
+  const existing = await query(
+    'SELECT payee, raw_text, merchant_key FROM transactions WHERE user_id = $1 AND id = $2',
+    [req.userId, req.params.id],
+  );
+  if (!existing.rows.length) return res.status(404).json({ error: 'Not found' });
+  const cur = existing.rows[0];
+  const key = cur.merchant_key ?? merchantKey(cur.payee, cur.raw_text);
+  await query('UPDATE transactions SET is_personal = $3 WHERE user_id = $1 AND id = $2', [
+    req.userId, req.params.id, isPersonal,
+  ]);
+  let merchantUpdated = 0;
+  if (applyToMerchant && isUsableMerchantKey(key)) {
+    if (isPersonal) {
+      await query(
+        'INSERT INTO personal_merchants (user_id, merchant_key) VALUES ($1, $2) ON CONFLICT DO NOTHING',
+        [req.userId, key],
+      );
+    } else {
+      await query('DELETE FROM personal_merchants WHERE user_id = $1 AND merchant_key = $2', [req.userId, key]);
+    }
+    const r = await query(
+      `UPDATE transactions SET is_personal = $3
+        WHERE user_id = $1 AND merchant_key = $2 AND id <> $4 AND is_personal <> $3`,
+      [req.userId, key, isPersonal, req.params.id],
+    );
+    merchantUpdated = r.rowCount;
+  }
+  res.json({ ...(await fetchTxn(req.userId, req.params.id)), merchantUpdated });
+});
+
 async function fetchTxn(userId, id) {
   const result = await query(
     `SELECT t.id, t.account_id, t.category_id, t.booked_at, t.amount, t.direction,
             t.payee, t.note, t.source, t.needs_review, t.created_at,
+            t.is_transfer, t.transfer_pair_id, t.transfer_source, t.is_personal,
             c.name AS category_name, c.icon AS category_icon,
             a.name AS account_name
      FROM transactions t
@@ -343,11 +391,15 @@ function mapTxn(row) {
     payee: row.payee,
     note: row.note,
     source: row.source,
+    isPersonal: row.is_personal === true,
     needsReview,
     reviewReason: needsReview
       ? 'Imported without a budget category — pick one so spend charts and budgets stay accurate.'
       : null,
     createdAt: row.created_at,
+    isTransfer: row.is_transfer ?? false,
+    transferPairId: row.transfer_pair_id ?? null,
+    transferSource: row.transfer_source ?? null,
   };
 }
 

@@ -15,6 +15,8 @@ import categoryRuleRoutes from './routes/categoryRules.js';
 import importRoutes from './routes/imports.js';
 import reparseRoutes from './routes/reparse.js';
 import webhookRoutes from './routes/webhooks.js';
+import transferRoutes, { transactionTransferRouter } from './routes/transfers.js';
+import accountBalanceRoutes from './routes/accountBalances.js';
 import { pool } from './db.js';
 
 const app = express();
@@ -35,9 +37,12 @@ app.get('/health', async (_req, res) => {
 app.use('/auth', authRoutes);
 app.use('/me', meRoutes);
 app.use('/categories', categoryRoutes);
+app.use('/accounts', accountBalanceRoutes);
 app.use('/accounts', accountRoutes);
 app.use('/household', householdRoutes);
+app.use('/transactions', transactionTransferRouter);
 app.use('/transactions', transactionRoutes);
+app.use('/transfers', transferRoutes);
 app.use('/budgets', budgetRoutes);
 app.use('/dashboard', dashboardRoutes);
 app.use('/holdings', holdingRoutes);

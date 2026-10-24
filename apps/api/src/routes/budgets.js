@@ -19,6 +19,7 @@ router.get('/', requireAuth, async (req, res) => {
      JOIN categories c ON c.id = b.category_id
      LEFT JOIN transactions t ON t.category_id = b.category_id
        AND t.user_id = b.user_id
+       AND NOT t.is_transfer
        AND t.booked_at >= b.month_year
        AND t.booked_at < (b.month_year + interval '1 month')
      WHERE b.user_id = $1 AND b.month_year = $2::date

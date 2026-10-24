@@ -10,6 +10,7 @@ import '../../core/utils/format_inr.dart';
 import '../../core/widgets/category_breakdown_list.dart';
 import '../../core/widgets/page_header.dart';
 import '../../core/widgets/period_bar.dart';
+import 'bank_cards.dart';
 import 'dashboard_sidebar.dart';
 
 class DashboardPage extends StatefulWidget {
@@ -21,6 +22,7 @@ class DashboardPage extends StatefulWidget {
 
 class _DashboardPageState extends State<DashboardPage> {
   Period _period = Period.currentMonth();
+  String? _accountId;
   Map<String, dynamic>? _data;
   String? _error;
   bool _loading = true;
@@ -38,13 +40,18 @@ class _DashboardPageState extends State<DashboardPage> {
     });
     try {
       final api = context.read<ApiClient>();
-      final data = await api.get('/dashboard/summary?${_period.toQuery()}');
+      final data = await api.get('/dashboard/summary?${_period.toQuery()}${_accountId != null ? '&accountId=$_accountId' : ''}');
       setState(() => _data = data);
     } catch (e) {
       setState(() => _error = e.toString());
     } finally {
       setState(() => _loading = false);
     }
+  }
+
+  void _selectAccount(String? id) {
+    setState(() => _accountId = id);
+    _load();
   }
 
   void _openCategoryTransactions(String categoryId, String name) {
@@ -55,6 +62,7 @@ class _DashboardPageState extends State<DashboardPage> {
           ..._period.toParams(),
           'categoryId': categoryId,
           'categoryName': name,
+          'accountId': ?_accountId,
         },
       ).toString(),
     );
@@ -90,7 +98,13 @@ class _DashboardPageState extends State<DashboardPage> {
               _load();
             },
           ),
-          const SizedBox(height: kSpaceSection),
+          const SizedBox(height: kSpaceTight),
+          AccountSelector(
+            accounts: (_data?['byAccount'] as List?) ?? [],
+            selectedId: _accountId,
+            onChanged: _selectAccount,
+          ),
+          const SizedBox(height: kSpaceTight),
           if (_loading) const LinearProgressIndicator(),
           if (_error != null)
             Padding(
@@ -114,6 +128,9 @@ class _DashboardPageState extends State<DashboardPage> {
                       tier: tier,
                       period: _period,
                       onCategoryTap: _openCategoryTransactions,
+                      accountId: _accountId,
+                      onSelectAccount: _selectAccount,
+                      onBalancesChanged: _load,
                     ),
                   ),
           ),
@@ -189,12 +206,18 @@ class _DashboardBody extends StatelessWidget {
     required this.tier,
     required this.period,
     required this.onCategoryTap,
+    required this.accountId,
+    required this.onSelectAccount,
+    required this.onBalancesChanged,
   });
 
   final Map<String, dynamic> data;
   final LayoutTier tier;
   final Period period;
   final void Function(String categoryId, String name) onCategoryTap;
+  final String? accountId;
+  final ValueChanged<String?> onSelectAccount;
+  final VoidCallback onBalancesChanged;
 
   @override
   Widget build(BuildContext context) {
@@ -226,6 +249,22 @@ class _DashboardBody extends StatelessWidget {
       categories: categories,
       onCategoryTap: onCategoryTap,
     );
+    final bankCards = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        BankBalancesCard(
+          balances: (data['accountBalances'] as Map<String, dynamic>?) ?? const {},
+          onChanged: onBalancesChanged,
+        ),
+        const SizedBox(height: kSpaceSection),
+        ByBankCard(
+          accounts: (data['byAccount'] as List?) ?? [],
+          period: period,
+          selectedId: accountId,
+          onSelect: onSelectAccount,
+        ),
+      ],
+    );
     final sidebar = DashboardSidebar(
       incomeCategories: incomeCategories,
       budgetAlertCount: alerts,
@@ -240,6 +279,8 @@ class _DashboardBody extends StatelessWidget {
           const SizedBox(height: kSpaceBlock),
           trendPanel,
           spendingPanel,
+          const SizedBox(height: kSpaceSection),
+          bankCards,
           const SizedBox(height: kSpaceSection),
           sidebar,
           const SizedBox(height: kSpaceBlock),
@@ -270,6 +311,8 @@ class _DashboardBody extends StatelessWidget {
             ],
           ),
           const SizedBox(height: kSpaceBlock),
+          bankCards,
+          const SizedBox(height: kSpaceBlock),
         ],
       );
     }
@@ -293,6 +336,27 @@ class _DashboardBody extends StatelessWidget {
             Expanded(flex: 3, child: spendingPanel),
             const SizedBox(width: kSpaceSection),
             Expanded(flex: 2, child: sidebar),
+          ],
+        ),
+        const SizedBox(height: kSpaceSection),
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(
+              child: BankBalancesCard(
+                balances: (data['accountBalances'] as Map<String, dynamic>?) ?? const {},
+                onChanged: onBalancesChanged,
+              ),
+            ),
+            const SizedBox(width: kSpaceSection),
+            Expanded(
+              child: ByBankCard(
+                accounts: (data['byAccount'] as List?) ?? [],
+                period: period,
+                selectedId: accountId,
+                onSelect: onSelectAccount,
+              ),
+            ),
           ],
         ),
         const SizedBox(height: kSpaceBlock),

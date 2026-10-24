@@ -14,7 +14,9 @@ import '../../core/widgets/page_section.dart';
 import '../../core/widgets/period_bar.dart';
 import '../../core/widgets/transaction_row_card.dart';
 import '../categories/category_picker.dart';
+import 'personal_dialog.dart';
 import 'transaction_labels.dart';
+import 'transfer_suggestions_dialog.dart';
 
 class TransactionsPage extends StatefulWidget {
   const TransactionsPage({
@@ -22,12 +24,14 @@ class TransactionsPage extends StatefulWidget {
     this.initialPeriod,
     this.initialCategoryId,
     this.initialCategoryName,
+    this.initialAccountId,
     this.initialReviewOnly = false,
   });
 
   final Period? initialPeriod;
   final String? initialCategoryId;
   final String? initialCategoryName;
+  final String? initialAccountId;
   final bool initialReviewOnly;
 
   @override
@@ -40,6 +44,8 @@ class _TransactionsPageState extends State<TransactionsPage> {
   late bool _reviewOnly;
   String? _categoryId;
   String? _categoryName;
+  String? _accountId;
+  bool _transfersOnly = false;
   List<dynamic> _items = [];
   int _total = 0;
   bool _loadingMore = false;
@@ -58,6 +64,7 @@ class _TransactionsPageState extends State<TransactionsPage> {
     _reviewOnly = widget.initialReviewOnly;
     _categoryId = widget.initialCategoryId;
     _categoryName = widget.initialCategoryName;
+    _accountId = widget.initialAccountId;
     _load();
   }
 
@@ -93,6 +100,8 @@ class _TransactionsPageState extends State<TransactionsPage> {
     } else {
       q.addAll(_period.toParams());
       if (_categoryId != null) q['categoryId'] = _categoryId!;
+      if (_accountId != null) q['accountId'] = _accountId!;
+      if (_transfersOnly) q['isTransfer'] = 'true';
     }
     final query = q.entries.map((e) => '${e.key}=${Uri.encodeComponent(e.value)}').join('&');
     return '/transactions?$query';
@@ -111,6 +120,28 @@ class _TransactionsPageState extends State<TransactionsPage> {
     } finally {
       if (mounted) setState(() => _loadingMore = false);
     }
+  }
+
+  Future<void> _toggleTransfer(Map<String, dynamic> t) async {
+    final now = t['isTransfer'] == true;
+    try {
+      await context.read<ApiClient>().patch('/transactions/${t['id']}/transfer', {'isTransfer': !now});
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text(now
+              ? 'Back to normal spending/income (its matching row was released too).'
+              : 'Marked as a transfer between your own accounts - excluded from spending and income.'),
+        ));
+      }
+      await _load();
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString())));
+    }
+  }
+
+  Future<void> _reviewTransfers() async {
+    final changed = await showDialog<bool>(context: context, builder: (_) => const TransferSuggestionsDialog());
+    if (changed == true) _load();
   }
 
   void _clearCategoryFilter() {
@@ -337,6 +368,51 @@ class _TransactionsPageState extends State<TransactionsPage> {
                 onSelected: (_) => _clearCategoryFilter(),
               ),
             ),
+          if (!_reviewOnly)
+            Padding(
+              padding: const EdgeInsets.only(bottom: kSpaceTight),
+              child: Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  SizedBox(
+                    width: 240,
+                    child: DropdownButtonFormField<String?>(
+                      isExpanded: true,
+                      initialValue: _accounts.any((a) => (a as Map)['id'] == _accountId) ? _accountId : null,
+                      decoration: const InputDecoration(labelText: 'Account', isDense: true),
+                      items: [
+                        const DropdownMenuItem<String?>(value: null, child: Text('All accounts')),
+                        for (final a in _accounts)
+                          DropdownMenuItem<String?>(
+                            value: (a as Map)['id'] as String,
+                            child: Text(a['name'] as String, overflow: TextOverflow.ellipsis),
+                          ),
+                      ],
+                      onChanged: (v) {
+                        setState(() => _accountId = v);
+                        _load();
+                      },
+                    ),
+                  ),
+                  FilterChip(
+                    avatar: const Icon(Icons.swap_horiz, size: 18),
+                    label: const Text('Transfers between my accounts only'),
+                    selected: _transfersOnly,
+                    onSelected: (v) {
+                      setState(() => _transfersOnly = v);
+                      _load();
+                    },
+                  ),
+                  TextButton.icon(
+                    onPressed: _reviewTransfers,
+                    icon: const Icon(Icons.compare_arrows, size: 18),
+                    label: const Text('Review possible transfers'),
+                  ),
+                ],
+              ),
+            ),
           if (!_reviewOnly) ...[
             PeriodBar(
               period: _period,
@@ -411,6 +487,10 @@ class _TransactionsPageState extends State<TransactionsPage> {
                     transaction: t,
                     onTap: () => _fixCategory(t),
                     onDelete: () => _deleteTxn(t['id'] as String),
+                    onToggleTransfer: () => _toggleTransfer(t),
+                    onTogglePersonal: () async {
+                      if (await showPersonalDialog(context, context.read<ApiClient>(), t)) _load();
+                    },
                   );
                 },
               ),

@@ -75,6 +75,62 @@ class _AccountsPageState extends State<AccountsPage> {
     }
   }
 
+  Future<void> _setDefaultPersonal(Map<String, dynamic> account, bool v) async {
+    final id = account['id'] as String;
+    try {
+      final updated = await context.read<ApiClient>().patch('/accounts/$id', {'defaultPersonal': v});
+      if (!mounted) return;
+      setState(() {
+        final i = _items.indexWhere((a) => a['id'] == id);
+        if (i >= 0) _items[i] = updated;
+      });
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString())));
+    }
+  }
+
+  Future<void> _linkJoint(Map<String, dynamic> account) async {
+    final api = context.read<ApiClient>();
+    final messenger = ScaffoldMessenger.of(context);
+    final id = account['id'] as String;
+    try {
+      if (account['jointGroupId'] != null) {
+        await api.delete('/accounts/$id/link-joint');
+        messenger.showSnackBar(SnackBar(content: Text('"${account['name']}" is no longer a joint account.')));
+      } else {
+        final candidates = await api.getList('/accounts/joint-candidates');
+        if (!mounted) return;
+        if (candidates.isEmpty) {
+          messenger.showSnackBar(const SnackBar(
+            content: Text('No household member has shared an account yet. Ask your partner to share their copy of the account first.'),
+          ));
+          return;
+        }
+        final picked = await showDialog<Map<String, dynamic>>(
+          context: context,
+          builder: (ctx) => SimpleDialog(
+            title: const Text('Which account is the same joint account?'),
+            children: [
+              for (final c in candidates.cast<Map<String, dynamic>>())
+                SimpleDialogOption(
+                  onPressed: () => Navigator.pop(ctx, c),
+                  child: Text('${c['memberName']} - ${c['name']}${c['institution'] != null ? ' (${c['institution']})' : ''}'),
+                ),
+            ],
+          ),
+        );
+        if (picked == null) return;
+        await api.post('/accounts/$id/link-joint', {'withAccountId': picked['id']});
+        messenger.showSnackBar(const SnackBar(
+          content: Text('Linked. Household views now count this joint account once.'),
+        ));
+      }
+      _load();
+    } catch (e) {
+      messenger.showSnackBar(SnackBar(content: Text(e.toString())));
+    }
+  }
+
   Future<void> _add() async {
     final ok = await showDialog<bool>(context: context, builder: (_) => const _AddAccountDialog());
     if (ok == true) _load();
@@ -109,7 +165,7 @@ class _AccountsPageState extends State<AccountsPage> {
                 crossAxisCount: crossAxisCount,
                 mainAxisSpacing: 12,
                 crossAxisSpacing: 12,
-                mainAxisExtent: tier == LayoutTier.compact ? 214 : 196,
+                mainAxisExtent: tier == LayoutTier.compact ? 300 : 280,
               ),
               itemCount: _items.length,
               itemBuilder: (context, i) {
@@ -134,6 +190,12 @@ class _AccountsPageState extends State<AccountsPage> {
                           busy: _sharingBusy.contains(a['id']),
                           onChanged: (v) => _setShared(a, v),
                           onOpenHousehold: () => context.go('/household'),
+                        ),
+                        _PersonalAndJointRow(
+                          account: a,
+                          canLink: _household != null && a['shareWithHousehold'] == true,
+                          onPersonal: (v) => _setDefaultPersonal(a, v),
+                          onLink: () => _linkJoint(a),
                         ),
                       ],
                     ),
@@ -227,6 +289,46 @@ class _ShareToggle extends StatelessWidget {
               ),
               onPressed: onOpenHousehold,
               child: const Text('Set up a household'),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+class _PersonalAndJointRow extends StatelessWidget {
+  const _PersonalAndJointRow({
+    required this.account,
+    required this.canLink,
+    required this.onPersonal,
+    required this.onLink,
+  });
+
+  final Map<String, dynamic> account;
+  final bool canLink;
+  final ValueChanged<bool> onPersonal;
+  final VoidCallback onLink;
+
+  @override
+  Widget build(BuildContext context) {
+    final joint = account['jointGroupId'] != null;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            const Expanded(child: Text('Treat all transactions as personal')),
+            Switch(value: account['defaultPersonal'] == true, onChanged: onPersonal),
+          ],
+        ),
+        if (canLink || joint)
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton.icon(
+              style: TextButton.styleFrom(padding: EdgeInsets.zero, minimumSize: const Size(0, 28)),
+              onPressed: onLink,
+              icon: Icon(joint ? Icons.link_off : Icons.link, size: 16),
+              label: Text(joint ? 'Joint account - unlink' : 'Link as joint account with a partner'),
             ),
           ),
       ],

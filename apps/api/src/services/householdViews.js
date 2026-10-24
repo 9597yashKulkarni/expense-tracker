@@ -1,12 +1,13 @@
 import { query } from '../db.js';
 import { periodClause } from './period.js';
-import { HouseholdError, budgetStatus, buildNetWorth, sharedAccountsSql } from './householdCore.js';
+import { HouseholdError, budgetStatus, buildNetWorth, sharedAccountsSql, householdTransactionsSql, dedupeJointNetWorthRows } from './householdCore.js';
 
 /**
  * Read-only merged views. Every query takes the household id as $1 and restricts transactions /
  * holdings / snapshots to `account_id IN (sharedAccountsSql('$1'))` - the single consent rule.
  */
 const SHARED = sharedAccountsSql('$1');
+const HH_TXNS = householdTransactionsSql('$1');
 const UNCATEGORISED = 'Uncategorised';
 
 const n = (v) => Number(v ?? 0);
@@ -20,7 +21,7 @@ export async function householdSummary(householdId, period) {
        COALESCE(SUM(CASE WHEN t.direction = 'debit' THEN t.amount END), 0) AS spent,
        COALESCE(SUM(CASE WHEN t.direction = 'credit' THEN t.amount END), 0) AS received,
        COUNT(*)::int AS txn_count
-     FROM transactions t
+     FROM (${HH_TXNS}) t
      WHERE t.account_id IN (${SHARED})${range}`,
     base,
   );
@@ -31,7 +32,7 @@ export async function householdSummary(householdId, period) {
     const rows = await query(
       `SELECT c.slug, MIN(c.name) AS name, MIN(c.icon) AS icon,
               SUM(t.amount) AS total, COUNT(*)::int AS count
-       FROM transactions t
+       FROM (${HH_TXNS}) t
        LEFT JOIN categories c ON c.id = t.category_id
        WHERE t.account_id IN (${SHARED}) AND t.direction = $2${r}
        GROUP BY c.slug
@@ -60,7 +61,7 @@ export async function householdSummary(householdId, period) {
             COALESCE(SUM(CASE WHEN t.direction = 'credit' THEN t.amount END), 0) AS received
      FROM household_members m
      JOIN users u ON u.id = m.user_id
-     LEFT JOIN transactions t ON t.user_id = m.user_id
+     LEFT JOIN (${HH_TXNS}) t ON t.user_id = m.user_id
        AND t.account_id IN (${SHARED})${memberRange}
      WHERE m.household_id = $1
      GROUP BY m.user_id, u.display_name, m.role, m.joined_at
@@ -72,7 +73,7 @@ export async function householdSummary(householdId, period) {
     `SELECT to_char(t.booked_at, 'YYYY-MM') AS month, COUNT(*)::int AS count,
             COALESCE(SUM(CASE WHEN t.direction = 'debit' THEN t.amount END), 0) AS spent,
             COALESCE(SUM(CASE WHEN t.direction = 'credit' THEN t.amount END), 0) AS received
-     FROM transactions t
+     FROM (${HH_TXNS}) t
      WHERE t.account_id IN (${SHARED})
      GROUP BY 1 ORDER BY month DESC`,
     [householdId],
@@ -136,7 +137,7 @@ export async function householdTransactions(householdId, period, { limit, offset
       where += ` AND (c.slug = ${p} OR lower(c.name) = lower(${p}))`;
     }
   }
-  const from = `FROM transactions t
+  const from = `FROM (${HH_TXNS}) t
      LEFT JOIN categories c ON c.id = t.category_id
      JOIN financial_accounts a ON a.id = t.account_id
      JOIN users u ON u.id = t.user_id`;
@@ -175,7 +176,7 @@ export async function householdNetWorth(householdId) {
   const rows = await query(
     `SELECT a.id AS account_id, a.name AS account_name, a.kind, a.purpose, a.user_id, u.display_name,
             COALESCE(h.value, 0) AS holdings_value,
-            l.balance_inr AS snapshot_balance, to_char(l.as_of_date, 'YYYY-MM-DD') AS snapshot_date
+            a.joint_group_id, l.balance_inr AS snapshot_balance, to_char(l.as_of_date, 'YYYY-MM-DD') AS snapshot_date
      FROM financial_accounts a
      JOIN users u ON u.id = a.user_id
      LEFT JOIN (
@@ -191,7 +192,7 @@ export async function householdNetWorth(householdId) {
      ORDER BY u.display_name, a.name`,
     [householdId],
   );
-  return buildNetWorth(rows.rows);
+  return buildNetWorth(dedupeJointNetWorthRows(rows.rows));
 }
 
 /* ---------- budgets (owner sets limits; spent counts shared accounts only) ---------- */
@@ -211,7 +212,7 @@ export async function householdBudgets(householdId, month) {
      ) cat ON true
      LEFT JOIN LATERAL (
        SELECT SUM(t.amount) AS spent
-       FROM transactions t
+       FROM (${HH_TXNS}) t
        JOIN categories c ON c.id = t.category_id
        WHERE t.account_id IN (${SHARED}) AND t.direction = 'debit' AND c.slug = b.category_slug
          AND t.booked_at >= b.month_year AND t.booked_at < (b.month_year + interval '1 month')

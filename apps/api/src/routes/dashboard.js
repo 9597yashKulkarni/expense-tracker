@@ -2,21 +2,30 @@ import { Router } from 'express';
 import { query } from '../db.js';
 import { requireAuth } from '../middleware/auth.js';
 import { periodClause, resolvePeriod } from '../services/period.js';
+import { latestAccountBalances } from '../services/balances.js';
+
+const UUID_RE = /^[0-9a-f-]{36}$/i;
 
 const router = Router();
 
 router.get('/summary', requireAuth, async (req, res) => {
   const period = resolvePeriod(req.query, { defaultKind: 'month' });
+  const accountId = UUID_RE.test(String(req.query.accountId ?? '')) ? String(req.query.accountId) : null;
 
   const categoryTotals = async (direction, kind) => {
     const params = [req.userId, direction, kind];
     const range = periodClause(period, 't.booked_at', params);
+    let acct = '';
+    if (accountId) {
+      params.push(accountId);
+      acct = ` AND t.account_id = $${params.length}`;
+    }
     const result = await query(
       `SELECT c.id, c.name, c.icon, COALESCE(SUM(t.amount), 0) AS total
        FROM categories c
        INNER JOIN transactions t ON t.category_id = c.id
          AND t.user_id = c.user_id
-         AND t.direction = $2${range}
+         AND t.direction = $2 AND NOT t.is_transfer${range}${acct}
        WHERE c.user_id = $1 AND c.kind = $3
        GROUP BY c.id, c.name, c.icon
        ORDER BY total DESC`,
@@ -28,14 +37,15 @@ router.get('/summary', requireAuth, async (req, res) => {
   const incomeByCategory = await categoryTotals('credit', 'income');
 
   const totalsParams = [req.userId];
-  const totalsRange = periodClause(period, 'booked_at', totalsParams);
+  const totalsRange =
+    periodClause(period, 'booked_at', totalsParams) + (accountId ? ` AND account_id = $${totalsParams.push(accountId)}` : '');
   const totals = await query(
     `SELECT
        COALESCE(SUM(CASE WHEN direction = 'debit' THEN amount END), 0) AS expenses,
        COALESCE(SUM(CASE WHEN direction = 'credit' THEN amount END), 0) AS income,
        COUNT(*)::int AS txn_count
      FROM transactions
-     WHERE user_id = $1${totalsRange}`,
+     WHERE user_id = $1 AND NOT is_transfer${totalsRange}`,
     totalsParams,
   );
 
@@ -44,9 +54,9 @@ router.get('/summary', requireAuth, async (req, res) => {
             COUNT(*)::int AS count,
             COALESCE(SUM(CASE WHEN direction = 'debit' THEN amount END), 0) AS expenses,
             COALESCE(SUM(CASE WHEN direction = 'credit' THEN amount END), 0) AS income
-     FROM transactions WHERE user_id = $1
+     FROM transactions WHERE user_id = $1 AND NOT is_transfer${accountId ? ' AND account_id = $2' : ''}
      GROUP BY 1 ORDER BY month DESC`,
-    [req.userId],
+    accountId ? [req.userId, accountId] : [req.userId],
   );
   const monthlyRows = monthly.rows.map((r) => ({
     month: r.month,
@@ -102,6 +112,7 @@ router.get('/summary', requireAuth, async (req, res) => {
               COALESCE(SUM(CASE WHEN t.direction = 'debit' THEN t.amount END), 0) AS spent
        FROM budgets b
        LEFT JOIN transactions t ON t.category_id = b.category_id AND t.user_id = b.user_id
+         AND NOT t.is_transfer
          AND t.booked_at >= b.month_year
          AND t.booked_at < (b.month_year + interval '1 month')
        WHERE b.user_id = $1 AND b.month_year = $2::date
@@ -111,7 +122,38 @@ router.get('/summary', requireAuth, async (req, res) => {
     [req.userId, budgetMonthStart],
   );
 
+  const byAccountParams = [req.userId];
+  const byAccountRange = periodClause(period, 't.booked_at', byAccountParams);
+  const byAccountRes = await query(
+    `SELECT a.id, a.name, a.institution, a.purpose,
+            COALESCE(SUM(CASE WHEN t.direction = 'debit' THEN t.amount END), 0) AS expense,
+            COALESCE(SUM(CASE WHEN t.direction = 'credit' THEN t.amount END), 0) AS income,
+            COUNT(t.id)::int AS txn_count
+     FROM financial_accounts a
+     LEFT JOIN transactions t ON t.account_id = a.id AND t.user_id = a.user_id
+       AND NOT t.is_transfer${byAccountRange}
+     WHERE a.user_id = $1
+     GROUP BY a.id, a.name, a.institution, a.purpose
+     HAVING COUNT(t.id) > 0 OR a.purpose = 'expense'
+     ORDER BY expense DESC, a.name`,
+    byAccountParams,
+  );
+  const accountBalances = await latestAccountBalances(req.userId);
+
   res.json({
+    accountId,
+    byAccount: byAccountRes.rows.map((r) => ({
+      accountId: r.id,
+      name: r.name,
+      bank: r.institution,
+      expense: Number(r.expense),
+      income: Number(r.income),
+      txnCount: r.txn_count,
+    })),
+    accountBalances: {
+      total: accountBalances.total,
+      accounts: accountBalances.accounts.map(({ purpose, ...a }) => a),
+    },
     period: period.kind,
     month: period.month,
     year: period.year,
