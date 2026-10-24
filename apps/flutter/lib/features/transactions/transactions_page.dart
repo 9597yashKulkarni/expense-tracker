@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../core/utils/format_date.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
@@ -238,7 +239,7 @@ class _TransactionsPageState extends State<TransactionsPage> {
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      '${directionLabel(t['direction'] as String)} · ${formatInr(t['amount'])} · ${'${t['bookedAt']}'.split('T').first}',
+                      '${directionLabel(t['direction'] as String)} · ${formatInr(t['amount'])} · ${formatDmy(t['bookedAt'])}',
                       style: Theme.of(ctx).textTheme.bodySmall,
                     ),
                     const SizedBox(height: 12),

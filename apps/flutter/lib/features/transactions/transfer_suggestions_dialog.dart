@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../core/utils/format_date.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/api/api_client.dart';
@@ -53,7 +54,7 @@ class _TransferSuggestionsDialogState extends State<TransferSuggestionsDialog> {
   }
 
   String _line(Map t) =>
-      '${'${t['bookedAt']}'.split('T').first} · ${t['accountName'] ?? 'Account'} · ${formatPayeeLabel(t['payee'], maxLen: 40)}';
+      '${formatDmy(t['bookedAt'])} · ${t['accountName'] ?? 'Account'} · ${formatPayeeLabel(t['payee'], maxLen: 40)}';
 
   @override
   Widget build(BuildContext context) {

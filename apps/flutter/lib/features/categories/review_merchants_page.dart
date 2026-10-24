@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../core/utils/format_date.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
@@ -298,7 +299,7 @@ class _MerchantCard extends StatelessWidget {
               Padding(
                 padding: const EdgeInsets.only(top: 2),
                 child: Text(
-                  'e.g. ${'${sample['bookedAt']}'.split('T').first} · ${sample['payee'] ?? ''} · ${formatInr(sample['amount'])}'
+                  'e.g. ${formatDmy(sample['bookedAt'])} · ${sample['payee'] ?? ''} · ${formatInr(sample['amount'])}'
                   '${(entry.group['accountNames'] as List?)?.isNotEmpty == true ? ' · From ${(entry.group['accountNames'] as List).join(', ')}' : ''}',
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
