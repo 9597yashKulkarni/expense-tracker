@@ -83,7 +83,7 @@ class HouseholdSpendingTab extends StatelessWidget {
       iconColor: kSpentColor,
       title: 'Where the household money went',
       subtitle:
-          'Spending from shared accounts, combined by category across everyone. Tap a category to see those transactions.',
+          'Spending from shared accounts, by category. Tap a category to see its transactions.',
       child: CategoryBreakdownList(
         categories: categories,
         barColor: kSpentColor,

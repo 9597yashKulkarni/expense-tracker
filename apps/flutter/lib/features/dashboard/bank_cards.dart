@@ -90,7 +90,7 @@ class ByBankCard extends StatelessWidget {
             ]),
             const SizedBox(height: 6),
             Text(
-              'Spent and received per account, excluding transfers between your own accounts. Tap a bank to filter the overview.',
+              'Spent and received per account. Tap an account to filter.',
               style: text.bodySmall?.copyWith(color: scheme.onSurfaceVariant, height: 1.4),
             ),
             const SizedBox(height: kSpaceTight),

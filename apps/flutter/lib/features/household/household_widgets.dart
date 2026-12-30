@@ -7,7 +7,7 @@ const kReceivedColor = Color(0xFF16A34A);
 const kNetColor = Color(0xFF2563EB);
 
 const kHouseholdPrivacyNote =
-    'Only accounts you mark as shared appear here. Members never see your other accounts.';
+    'Only accounts you share are visible here.';
 
 String initialOf(String? name) {
   final t = (name ?? '').trim();
@@ -84,17 +84,13 @@ class HouseholdPrivacyNote extends StatelessWidget {
                   Wrap(
                     crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
-                      Text(
-                        'You can switch sharing on or off per account at any time.',
-                        style: textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
-                      ),
                       TextButton(
                         style: TextButton.styleFrom(
                           visualDensity: VisualDensity.compact,
                           padding: const EdgeInsets.symmetric(horizontal: 8),
                         ),
                         onPressed: onManageAccounts,
-                        child: const Text('Choose which accounts to share'),
+                        child: const Text('Manage sharing'),
                       ),
                     ],
                   ),

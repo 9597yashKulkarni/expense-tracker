@@ -131,6 +131,46 @@ class _AccountsPageState extends State<AccountsPage> {
     }
   }
 
+  Widget _accountCard(Map<String, dynamic> a) {
+    final textTheme = Theme.of(context).textTheme;
+    final details = [
+      '${a['kind']}',
+      if (a['institution'] != null) '${a['institution']}',
+    ].join(' · ');
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              a['name'] as String,
+              style: textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600),
+            ),
+            const SizedBox(height: 2),
+            Text(details, style: textTheme.bodySmall),
+            if (_household != null) ...[
+              const Divider(height: 24),
+              _ShareToggle(
+                account: a,
+                busy: _sharingBusy.contains(a['id']),
+                onChanged: (v) => _setShared(a, v),
+              ),
+            ],
+            const SizedBox(height: 8),
+            _PersonalAndJointRow(
+              account: a,
+              canLink: _household != null && a['shareWithHousehold'] == true,
+              onPersonal: (v) => _setDefaultPersonal(a, v),
+              onLink: () => _linkJoint(a),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Future<void> _add() async {
     final ok = await showDialog<bool>(context: context, builder: (_) => const _AddAccountDialog());
     if (ok == true) _load();
@@ -157,51 +197,38 @@ class _AccountsPageState extends State<AccountsPage> {
             ],
           ),
           if (_loading) const LinearProgressIndicator(),
-          if (!_loading)
-            GridView.builder(
-              shrinkWrap: true,
-              physics: const NeverScrollableScrollPhysics(),
-              gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                crossAxisCount: crossAxisCount,
-                mainAxisSpacing: 12,
-                crossAxisSpacing: 12,
-                mainAxisExtent: tier == LayoutTier.compact ? 300 : 280,
-              ),
-              itemCount: _items.length,
-              itemBuilder: (context, i) {
-                final a = _items[i] as Map<String, dynamic>;
-                return Card(
-                  child: Padding(
-                    padding: const EdgeInsets.all(16),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(a['name'] as String, style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600)),
-                        const SizedBox(height: 4),
-                        Text('${a['kind']} · ${a['purpose']}', style: Theme.of(context).textTheme.bodySmall),
-                        if (a['institution'] != null)
-                          Text('${a['institution']}', style: Theme.of(context).textTheme.bodySmall),
-                        const SizedBox(height: 4),
-                        const Divider(height: 16),
-                        _ShareToggle(
-                          account: a,
-                          hasHousehold: _household != null,
-                          householdName: _household?['name'] as String?,
-                          busy: _sharingBusy.contains(a['id']),
-                          onChanged: (v) => _setShared(a, v),
-                          onOpenHousehold: () => context.go('/household'),
-                        ),
-                        _PersonalAndJointRow(
-                          account: a,
-                          canLink: _household != null && a['shareWithHousehold'] == true,
-                          onPersonal: (v) => _setDefaultPersonal(a, v),
-                          onLink: () => _linkJoint(a),
-                        ),
-                      ],
-                    ),
+          if (!_loading && _household == null)
+            Padding(
+              padding: const EdgeInsets.only(top: 16),
+              child: Card(
+                child: ListTile(
+                  leading: const Icon(Icons.group_outlined),
+                  title: const Text('Share accounts with family or flatmates'),
+                  subtitle: const Text('Create a household to share accounts with members.'),
+                  trailing: FilledButton.tonal(
+                    onPressed: () => context.go('/household'),
+                    child: const Text('Set up'),
                   ),
-                );
-              },
+                ),
+              ),
+            ),
+          if (!_loading)
+            Padding(
+              padding: const EdgeInsets.only(top: 16),
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  const gap = 12.0;
+                  final width = (constraints.maxWidth - gap * (crossAxisCount - 1)) / crossAxisCount;
+                  return Wrap(
+                    spacing: gap,
+                    runSpacing: gap,
+                    children: [
+                      for (final item in _items)
+                        SizedBox(width: width, child: _accountCard(item as Map<String, dynamic>)),
+                    ],
+                  );
+                },
+              ),
             ),
         ],
       ),
@@ -213,84 +240,44 @@ class _AccountsPageState extends State<AccountsPage> {
 class _ShareToggle extends StatelessWidget {
   const _ShareToggle({
     required this.account,
-    required this.hasHousehold,
-    required this.householdName,
     required this.busy,
     required this.onChanged,
-    required this.onOpenHousehold,
   });
 
   final Map<String, dynamic> account;
-  final bool hasHousehold;
-  final String? householdName;
   final bool busy;
   final ValueChanged<bool> onChanged;
-  final VoidCallback onOpenHousehold;
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final textTheme = Theme.of(context).textTheme;
     final shared = account['shareWithHousehold'] == true && account['householdId'] != null;
-    final String status;
-    if (!hasHousehold) {
-      status = 'Create or join a household to share accounts.';
-    } else if (shared) {
-      status = 'Shared: members of ${householdName ?? 'your household'} can see this account\'s transactions, balances and holdings.';
-    } else {
-      status = 'Private: only you can see this account.';
-    }
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+    final status = shared ? 'Visible to household members' : 'Only you';
+    return Row(
       children: [
-        Row(
-          children: [
-            Expanded(
-              child: Text(
-                'Share this account with my household',
+        Icon(
+          shared ? Icons.group_outlined : Icons.lock_outline,
+          size: 16,
+          color: shared ? scheme.primary : scheme.onSurfaceVariant,
+        ),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Share with household',
                 style: textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w600),
               ),
-            ),
-            Switch(
-              value: shared,
-              onChanged: hasHousehold && !busy ? onChanged : null,
-            ),
-          ],
-        ),
-        Row(
-          children: [
-            Icon(
-              shared ? Icons.group_outlined : Icons.lock_outline,
-              size: 14,
-              color: shared ? scheme.primary : scheme.onSurfaceVariant,
-            ),
-            const SizedBox(width: 6),
-            Expanded(
-              child: Text(
-                status,
-                maxLines: 3,
-                overflow: TextOverflow.ellipsis,
-                style: textTheme.bodySmall?.copyWith(
-                  color: shared ? scheme.primary : scheme.onSurfaceVariant,
-                  height: 1.3,
-                ),
-              ),
-            ),
-          ],
-        ),
-        if (!hasHousehold)
-          SizedBox(
-            height: 28,
-            child: TextButton(
-              style: TextButton.styleFrom(
-                padding: EdgeInsets.zero,
-                minimumSize: const Size(0, 28),
-                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-              ),
-              onPressed: onOpenHousehold,
-              child: const Text('Set up a household'),
-            ),
+              Text(status, style: textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant)),
+            ],
           ),
+        ),
+        Switch(
+          value: shared,
+          onChanged: busy ? null : onChanged,
+        ),
       ],
     );
   }
@@ -317,7 +304,7 @@ class _PersonalAndJointRow extends StatelessWidget {
       children: [
         Row(
           children: [
-            const Expanded(child: Text('Treat all transactions as personal')),
+            const Expanded(child: Text('Keep all transactions private')),
             Switch(value: account['defaultPersonal'] == true, onChanged: onPersonal),
           ],
         ),

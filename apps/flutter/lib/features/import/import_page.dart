@@ -2,7 +2,6 @@ import 'dart:convert';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
@@ -25,7 +24,7 @@ class ImportPage extends StatefulWidget {
 
 class _ImportPageState extends State<ImportPage>
     with SingleTickerProviderStateMixin {
-  late final TabController _tabs = TabController(length: 3, vsync: this);
+  late final TabController _tabs = TabController(length: 2, vsync: this);
   List<dynamic> _accounts = [];
   String? _accountId;
   bool _incremental = true;
@@ -37,10 +36,6 @@ class _ImportPageState extends State<ImportPage>
   bool _busy = false;
   Map<String, dynamic>? _result;
 
-  Map<String, dynamic>? _inboundEmail;
-  final _emailSubject = TextEditingController();
-  final _emailBody = TextEditingController();
-
   @override
   void initState() {
     super.initState();
@@ -48,14 +43,11 @@ class _ImportPageState extends State<ImportPage>
       if (mounted) setState(() {});
     });
     _loadAccounts();
-    _loadInboundEmail();
   }
 
   @override
   void dispose() {
     _tabs.dispose();
-    _emailSubject.dispose();
-    _emailBody.dispose();
     super.dispose();
   }
 
@@ -65,17 +57,6 @@ class _ImportPageState extends State<ImportPage>
       _accounts = list.where((a) => a['purpose'] == 'expense').toList();
       if (_accounts.isNotEmpty) _accountId = _accounts.first['id'] as String;
     });
-  }
-
-  Future<void> _loadInboundEmail() async {
-    try {
-      final info = await context.read<ApiClient>().get(
-        '/imports/inbound-email',
-      );
-      setState(() => _inboundEmail = info);
-      final def = info['defaultAccountId'] as String?;
-      if (def != null) _accountId = def;
-    } catch (_) {}
   }
 
   bool _usesServerParser(String lowerName) =>
@@ -194,42 +175,7 @@ class _ImportPageState extends State<ImportPage>
     }
   }
 
-  Future<void> _importEmail({bool dryRun = false}) async {
-    if (_emailBody.text.trim().length < 10) return;
-    setState(() {
-      _busy = true;
-      _error = null;
-    });
-    try {
-      final res = await context.read<ApiClient>().post('/imports/email', {
-        'accountId': _accountId,
-        'subject': _emailSubject.text.trim(),
-        'text': _emailBody.text,
-        'incremental': _incremental,
-        'dryRun': dryRun,
-      });
-      setState(() {
-        _result = res;
-        if (dryRun && res['rows'] is List) {
-          _preview = (res['rows'] as List).cast<Map<String, dynamic>>();
-        }
-      });
-    } catch (e) {
-      setState(() => _error = e.toString());
-    } finally {
-      setState(() => _busy = false);
-    }
-  }
-
-  Future<void> _setEmailDefaultAccount(String? id) async {
-    await context.read<ApiClient>().put(
-      '/imports/inbound-email/default-account',
-      {'accountId': id},
-    );
-    await _loadInboundEmail();
-  }
-
-  bool get _onReparseTab => _tabs.index == 2;
+  bool get _onReparseTab => _tabs.index == 1;
 
   @override
   Widget build(BuildContext context) {
@@ -239,25 +185,19 @@ class _ImportPageState extends State<ImportPage>
         children: [
           const PageHeader(
             title: 'Import',
-            subtitle:
-                'Bring transactions in from a bank file or an alert email. They appear under Transactions after import.',
+            subtitle: 'Upload a bank statement. Transactions appear under Transactions after import.',
           ),
           Card(
             child: TabBar(
               controller: _tabs,
               tabs: const [
                 Tab(
-                  text: 'Bank file',
+                  text: 'Bank statement',
                   height: 48,
                   icon: Icon(Icons.upload_file_outlined),
                 ),
                 Tab(
-                  text: 'Email alert',
-                  height: 48,
-                  icon: Icon(Icons.mail_outline),
-                ),
-                Tab(
-                  text: 'Re-check earlier imports',
+                  text: 'Re-check',
                   height: 48,
                   icon: Icon(Icons.fact_check_outlined),
                 ),
@@ -270,9 +210,7 @@ class _ImportPageState extends State<ImportPage>
             SwitchListTile(
               contentPadding: EdgeInsets.zero,
               title: const Text('Skip duplicates'),
-              subtitle: const Text(
-                'Incremental import — don’t insert rows already on this account',
-              ),
+              subtitle: const Text('Don’t add transactions that are already in this account'),
               value: _incremental && !_replace,
               onChanged: _replace
                   ? null
@@ -280,11 +218,9 @@ class _ImportPageState extends State<ImportPage>
             ),
             SwitchListTile(
               contentPadding: EdgeInsets.zero,
-              title: const Text('Replace my earlier import for these dates'),
+              title: const Text('Replace earlier import for these dates'),
               subtitle: const Text(
-                'Bank files only. Deletes this account’s previously imported statement rows between the '
-                'file’s first and last date, then imports the file again (categories are kept). '
-                'Use this to fix rows that an older version read wrongly.',
+                'Use this only to fix an earlier import that read amounts wrongly. Categories are kept.',
               ),
               value: _replace,
               onChanged: (v) => setState(() => _replace = v),
@@ -307,7 +243,6 @@ class _ImportPageState extends State<ImportPage>
               controller: _tabs,
               children: [
                 _filesTab(),
-                _emailTab(),
                 ReparseSection(
                   accounts: _accounts,
                   initialAccountId: _accountId,
@@ -355,8 +290,7 @@ class _ImportPageState extends State<ImportPage>
         ),
         const SizedBox(height: 8),
         Text(
-          'Supported: PDF, Excel and CSV statements from HDFC, ICICI, SBI, Axis, Kotak and Standard Chartered. '
-          'The bank is detected automatically and every row is checked against the running balance.',
+          'PDF, Excel or CSV statements from HDFC, ICICI, SBI, Axis, Kotak or Standard Chartered.',
           style: Theme.of(context).textTheme.bodySmall?.copyWith(
             color: Theme.of(context).colorScheme.onSurfaceVariant,
           ),
@@ -365,11 +299,9 @@ class _ImportPageState extends State<ImportPage>
         Align(
           alignment: Alignment.centerLeft,
           child: TextButton.icon(
-            onPressed: () => _tabs.animateTo(2),
+            onPressed: () => _tabs.animateTo(1),
             icon: const Icon(Icons.fact_check_outlined, size: 18),
-            label: const Text(
-              'Imported earlier and amounts look wrong? Re-check those rows',
-            ),
+            label: const Text('Amounts look wrong? Fix earlier imports'),
           ),
         ),
         if (_preview.isNotEmpty) ...[
@@ -410,104 +342,6 @@ class _ImportPageState extends State<ImportPage>
     );
   }
 
-  Widget _emailTab() {
-    final address = _inboundEmail?['address'] as String?;
-    return ListView(
-      children: [
-        if (address != null) ...[
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'Forward bank alerts to',
-                    style: Theme.of(context).textTheme.titleSmall,
-                  ),
-                  const SizedBox(height: 8),
-                  SelectableText(
-                    address,
-                    style: const TextStyle(
-                      fontWeight: FontWeight.w600,
-                      fontSize: 15,
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  FilledButton.tonalIcon(
-                    onPressed: () {
-                      Clipboard.setData(ClipboardData(text: address));
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(content: Text('Address copied')),
-                      );
-                    },
-                    icon: const Icon(Icons.copy, size: 18),
-                    label: const Text('Copy address'),
-                  ),
-                ],
-              ),
-            ),
-          ),
-          const SizedBox(height: 16),
-        ],
-        Text(
-          'Paste an alert now',
-          style: Theme.of(context).textTheme.titleSmall,
-        ),
-        const SizedBox(height: 8),
-        TextField(
-          controller: _emailSubject,
-          decoration: const InputDecoration(labelText: 'Subject'),
-        ),
-        const SizedBox(height: 12),
-        TextField(
-          controller: _emailBody,
-          decoration: const InputDecoration(
-            labelText: 'Email body',
-            alignLabelWithHint: true,
-          ),
-          maxLines: 8,
-        ),
-        const SizedBox(height: 12),
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: [
-            OutlinedButton(
-              onPressed: _busy ? null : () => _importEmail(dryRun: true),
-              child: const Text('Preview parsed rows (no save)'),
-            ),
-            FilledButton(
-              onPressed: _busy ? null : () => _importEmail(),
-              child: const Text('Save email transactions'),
-            ),
-          ],
-        ),
-        if (_inboundEmail != null) ...[
-          const SizedBox(height: 24),
-          Text(
-            'Default account for forwarded mail',
-            style: Theme.of(context).textTheme.titleSmall,
-          ),
-          const SizedBox(height: 8),
-          DropdownButtonFormField<String?>(
-            key: ValueKey(_inboundEmail!['defaultAccountId']),
-            initialValue:
-                _inboundEmail!['defaultAccountId'] as String? ?? _accountId,
-            items: [
-              for (final a in _accounts)
-                DropdownMenuItem(
-                  value: a['id'] as String,
-                  child: Text(a['name'] as String),
-                ),
-            ],
-            onChanged: (v) => _setEmailDefaultAccount(v),
-          ),
-        ],
-      ],
-    );
-  }
-
   Widget _resultCard() {
     final r = _result!;
     final dry = r['dryRun'] == true;
@@ -537,7 +371,7 @@ class _ImportPageState extends State<ImportPage>
             if (!dry && ((r['needsReview'] as num?) ?? 0) > 0) ...[
               const SizedBox(height: 8),
               Text(
-                '${r['needsReview']} still need categories — open Transactions and tap “Apply saved category rules”, or pick a category on each row.',
+                '${r['needsReview']} transactions still need a category.',
                 style: Theme.of(context).textTheme.bodySmall,
               ),
               const SizedBox(height: 10),

@@ -116,7 +116,7 @@ class _HouseholdPageState extends State<HouseholdPage> {
             title: 'Household',
             subtitle: h == null
                 ? 'Track money together with people you trust - while keeping everything else private.'
-                : 'Combined spending and net worth for the accounts household members have chosen to share. Joint accounts imported by two members are counted once; transactions marked personal and transfers between your own accounts are left out.',
+                : 'Combined spending and net worth for accounts members have chosen to share.',
             actions: [
               OutlinedButton.icon(
                 onPressed: _loading ? null : () => _loadHousehold(),

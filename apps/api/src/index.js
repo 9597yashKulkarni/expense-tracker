@@ -14,7 +14,6 @@ import investmentRoutes from './routes/investments.js';
 import categoryRuleRoutes from './routes/categoryRules.js';
 import importRoutes from './routes/imports.js';
 import reparseRoutes from './routes/reparse.js';
-import webhookRoutes from './routes/webhooks.js';
 import transferRoutes, { transactionTransferRouter } from './routes/transfers.js';
 import accountBalanceRoutes from './routes/accountBalances.js';
 import { pool } from './db.js';
@@ -50,8 +49,6 @@ app.use('/investments', investmentRoutes);
 app.use('/category-rules', categoryRuleRoutes);
 app.use('/imports/reparse', reparseRoutes);
 app.use('/imports', importRoutes);
-app.use('/webhooks', webhookRoutes);
-
 app.use((err, _req, res, _next) => {
   console.error(err);
   res.status(500).json({ error: 'Internal server error' });

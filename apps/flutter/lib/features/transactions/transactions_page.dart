@@ -15,6 +15,7 @@ import '../../core/widgets/page_section.dart';
 import '../../core/widgets/period_bar.dart';
 import '../../core/widgets/transaction_row_card.dart';
 import '../categories/category_picker.dart';
+import 'add_menu.dart';
 import 'personal_dialog.dart';
 import 'transaction_labels.dart';
 import 'link_candidates_dialog.dart';
@@ -329,6 +330,7 @@ class _TransactionsPageState extends State<TransactionsPage> {
 
   @override
   Widget build(BuildContext context) {
+    final compact = layoutTierOf(context) == LayoutTier.compact;
     return AdaptiveContent(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -338,16 +340,24 @@ class _TransactionsPageState extends State<TransactionsPage> {
             title: 'Transactions',
             subtitle: 'Money in and out of your accounts. Categories drive budgets and the overview charts.',
             actions: [
-              OutlinedButton.icon(
-                onPressed: () => context.push('/import'),
-                icon: const Icon(Icons.upload_file, size: 18),
-                label: const Text('Import bank statement'),
-              ),
-              FilledButton.icon(
-                onPressed: _addTransaction,
-                icon: const Icon(Icons.add, size: 18),
-                label: const Text('Add transaction manually'),
-              ),
+              if (compact)
+                AddMenu(
+                  onAddManual: _addTransaction,
+                  onImport: () => context.push('/import'),
+                  onReviewTransfers: _reviewTransfers,
+                )
+              else ...[
+                OutlinedButton.icon(
+                  onPressed: () => context.push('/import'),
+                  icon: const Icon(Icons.upload_file, size: 18),
+                  label: const Text('Import bank statement'),
+                ),
+                FilledButton.icon(
+                  onPressed: _addTransaction,
+                  icon: const Icon(Icons.add, size: 18),
+                  label: const Text('Add transaction manually'),
+                ),
+              ],
             ],
           ),
           ReviewQueueBanner(
@@ -407,11 +417,12 @@ class _TransactionsPageState extends State<TransactionsPage> {
                       _load();
                     },
                   ),
-                  TextButton.icon(
-                    onPressed: _reviewTransfers,
-                    icon: const Icon(Icons.compare_arrows, size: 18),
-                    label: const Text('Review possible transfers'),
-                  ),
+                  if (!compact)
+                    TextButton.icon(
+                      onPressed: _reviewTransfers,
+                      icon: const Icon(Icons.compare_arrows, size: 18),
+                      label: const Text('Review possible transfers'),
+                    ),
                 ],
               ),
             ),
@@ -464,7 +475,7 @@ class _TransactionsPageState extends State<TransactionsPage> {
                       : 'All transactions · ${_period.label}',
               subtitle: _reviewOnly
                   ? 'Showing ${_items.length} of $_total. Tap a row to assign a budget category.'
-                  : 'Showing ${_items.length} of $_total. Tap a row to change category or create a matching rule.',
+                  : 'Showing ${_items.length} of $_total. Tap a row to change its category.',
               bottomGap: kSpaceTight,
             ),
             Expanded(

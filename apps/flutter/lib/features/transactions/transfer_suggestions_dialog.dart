@@ -71,7 +71,7 @@ class _TransferSuggestionsDialogState extends State<TransferSuggestionsDialog> {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Text(
-                      'Matching amounts that were not paired automatically (more than 2 days apart, or several equal candidates). Paired rows no longer count as spending or income.',
+                      'Matching amounts that were not paired automatically. Paired rows are not counted as spending or income.',
                       style: text.bodySmall,
                     ),
                     if (_error != null)

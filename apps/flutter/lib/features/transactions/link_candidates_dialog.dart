@@ -78,7 +78,7 @@ class _LinkCandidatesDialogState extends State<_LinkCandidatesDialog> {
               ),
               const SizedBox(height: 6),
               Text(
-                'Showing ${credit ? 'debits' : 'credits'} of the same amount within 7 days in your accounts and in accounts your household shares. Linked rows are left out of income and spending.',
+                'Pick the matching ${credit ? 'debit' : 'credit'} of the same amount within 7 days.',
                 style: text.bodySmall,
               ),
               if (_error != null)
@@ -92,7 +92,7 @@ class _LinkCandidatesDialogState extends State<_LinkCandidatesDialog> {
                 const Padding(
                   padding: EdgeInsets.symmetric(vertical: 20),
                   child: Text(
-                    'No matching transaction found yet. If the other account has not been imported, it stays an unlinked transfer and still does not count as income or spending. Import it later and it links automatically.',
+                    'No matching transaction found yet. It will link automatically after the other account is imported.',
                   ),
                 ),
               for (final c in _items.cast<Map>()) ...[

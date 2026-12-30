@@ -22,6 +22,7 @@ class DashboardPage extends StatefulWidget {
 
 class _DashboardPageState extends State<DashboardPage> {
   Period _period = Period.currentMonth();
+  bool _initialPeriodResolved = false;
   String? _accountId;
   Map<String, dynamic>? _data;
   String? _error;
@@ -40,12 +41,34 @@ class _DashboardPageState extends State<DashboardPage> {
     });
     try {
       final api = context.read<ApiClient>();
-      final data = await api.get('/dashboard/summary?${_period.toQuery()}${_accountId != null ? '&accountId=$_accountId' : ''}');
-      setState(() => _data = data);
+      var period = _period;
+      var data = await api.get(
+        '/dashboard/summary?${period.toQuery()}${_accountId != null ? '&accountId=$_accountId' : ''}',
+      );
+      if (!_initialPeriodResolved) {
+        _initialPeriodResolved = true;
+        final count = (data['transactionCount'] as num?)?.toInt() ?? 0;
+        final active = (data['activeMonths'] as List?) ?? [];
+        if (period.kind == PeriodKind.month && count == 0 && active.isNotEmpty) {
+          final latestMonth = (active.first as Map<String, dynamic>)['month'] as String?;
+          if (latestMonth != null && latestMonth != period.month) {
+            period = Period.month(latestMonth);
+            data = await api.get(
+              '/dashboard/summary?${period.toQuery()}${_accountId != null ? '&accountId=$_accountId' : ''}',
+            );
+          }
+        }
+      }
+      if (!mounted) return;
+      setState(() {
+        _period = period;
+        _data = data;
+      });
     } catch (e) {
+      if (!mounted) return;
       setState(() => _error = e.toString());
     } finally {
-      setState(() => _loading = false);
+      if (mounted) setState(() => _loading = false);
     }
   }
 
@@ -80,7 +103,7 @@ class _DashboardPageState extends State<DashboardPage> {
         children: [
           PageHeader(
             title: 'Overview',
-            subtitle: 'Cashflow and categories for a month, a year, or all time. Tap a category to see its transactions.',
+            subtitle: 'Income and spending for the selected period.',
             actions: [
               OutlinedButton.icon(
                 onPressed: _loading ? null : _load,
@@ -94,7 +117,10 @@ class _DashboardPageState extends State<DashboardPage> {
             availableMonths: availableMonths,
             availableYears: availableYears,
             onChanged: (p) {
-              setState(() => _period = p);
+              setState(() {
+                _initialPeriodResolved = true;
+                _period = p;
+              });
               _load();
             },
           ),
@@ -275,7 +301,21 @@ class _DashboardBody extends StatelessWidget {
     if (tier == LayoutTier.compact) {
       return Column(
         children: [
-          ...statCards.map((c) => Padding(padding: const EdgeInsets.only(bottom: kSpaceTight), child: c)),
+          Row(
+            children: [
+              Expanded(child: statCards[0]),
+              const SizedBox(width: kSpaceTight),
+              Expanded(child: statCards[1]),
+            ],
+          ),
+          const SizedBox(height: kSpaceTight),
+          Row(
+            children: [
+              Expanded(child: statCards[2]),
+              const SizedBox(width: kSpaceTight),
+              Expanded(child: statCards[3]),
+            ],
+          ),
           const SizedBox(height: kSpaceBlock),
           trendPanel,
           spendingPanel,
@@ -581,11 +621,14 @@ class _StatCard extends StatelessWidget {
                         ),
                   ),
                   const SizedBox(height: 2),
-                  Text(
-                    value,
-                    style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerLeft,
+                    child: Text(
+                      value,
+                      style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700),
+                      maxLines: 1,
+                    ),
                   ),
                 ],
               ),

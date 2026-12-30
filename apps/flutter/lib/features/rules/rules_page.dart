@@ -142,7 +142,7 @@ class _RulesPageState extends State<RulesPage> {
         children: [
           PageHeader(
             title: 'Category rules',
-            subtitle: 'When payee text matches, transactions get the category you choose — useful after bank imports.',
+            subtitle: 'When the payee matches, the transaction gets the category you choose.',
             actions: [
               OutlinedButton.icon(
                 onPressed: () => context.push('/categories'),

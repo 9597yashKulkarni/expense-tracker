@@ -191,42 +191,33 @@ class TransactionRowCard extends StatelessWidget {
                           : const Color(0xFF15803D),
                     ),
                   ),
-                  if (onTogglePersonal != null)
-                    IconButton(
-                      visualDensity: VisualDensity.compact,
-                      iconSize: 20,
-                      tooltip: t['isPersonal'] == true
-                          ? 'Include in household views'
-                          : 'Mark as personal (not household)',
-                      onPressed: onTogglePersonal,
-                      icon: Icon(
-                        t['isPersonal'] == true ? Icons.person : Icons.person_outline,
-                        color: Theme.of(context).colorScheme.outline,
-                      ),
-                    ),
-                  if (onToggleTransfer != null)
-                    IconButton(
-                      visualDensity: VisualDensity.compact,
-                      iconSize: 20,
-                      tooltip: isTransfer
-                          ? 'Not a transfer - count it as normal spending/income'
-                          : 'Mark as transfer between my own accounts',
-                      onPressed: onToggleTransfer,
-                      icon: Icon(
-                        Icons.swap_horiz,
-                        color: isTransfer ? Colors.blue.shade700 : Theme.of(context).colorScheme.outline,
-                      ),
-                    ),
-                  if (onDelete != null)
-                    IconButton(
-                      visualDensity: VisualDensity.compact,
-                      iconSize: 20,
-                      tooltip: 'Remove this transaction',
-                      onPressed: onDelete,
-                      icon: Icon(
-                        Icons.delete_outline,
-                        color: Theme.of(context).colorScheme.outline,
-                      ),
+                  if (onTogglePersonal != null || onToggleTransfer != null || onDelete != null)
+                    PopupMenuButton<String>(
+                      tooltip: 'More actions',
+                      icon: Icon(Icons.more_vert, color: Theme.of(context).colorScheme.outline),
+                      onSelected: (v) {
+                        if (v == 'personal') onTogglePersonal?.call();
+                        if (v == 'transfer') onToggleTransfer?.call();
+                        if (v == 'delete') onDelete?.call();
+                      },
+                      itemBuilder: (_) => [
+                        if (onTogglePersonal != null)
+                          PopupMenuItem(
+                            value: 'personal',
+                            child: Text(
+                              t['isPersonal'] == true ? 'Show in household' : 'Keep private from household',
+                            ),
+                          ),
+                        if (onToggleTransfer != null)
+                          PopupMenuItem(
+                            value: 'transfer',
+                            child: Text(
+                              isTransfer ? 'Count as spending or income' : 'Mark as transfer between my accounts',
+                            ),
+                          ),
+                        if (onDelete != null)
+                          const PopupMenuItem(value: 'delete', child: Text('Delete transaction')),
+                      ],
                     ),
                 ],
               ),

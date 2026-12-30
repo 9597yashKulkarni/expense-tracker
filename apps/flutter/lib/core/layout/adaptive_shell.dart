@@ -61,7 +61,7 @@ const shellDestinations = [
     path: '/rules',
   ),
   ShellDestination(
-    label: 'Net worth',
+    label: 'Investments',
     icon: Icons.diamond_outlined,
     selectedIcon: Icons.diamond,
     path: '/net-worth',
@@ -69,6 +69,13 @@ const shellDestinations = [
 ];
 
 int _selectedIndex(String location) {
+  // Pages that are not in the nav highlight their parent section.
+  if (location.startsWith('/categories')) {
+    return shellDestinations.indexWhere((d) => d.path == '/rules');
+  }
+  if (location.startsWith('/review-merchants')) {
+    return shellDestinations.indexWhere((d) => d.path == '/transactions');
+  }
   for (var i = 0; i < shellDestinations.length; i++) {
     final p = shellDestinations[i].path;
     if (p == '/') {
@@ -101,7 +108,7 @@ class AdaptiveShell extends StatelessWidget {
     if (tier == LayoutTier.compact) {
       return Scaffold(
         appBar: AppBar(
-          title: Text(shellDestinations[index].label),
+          title: const Text('Expense Tracker'),
           actions: [
             if (onSignOut != null)
               IconButton(

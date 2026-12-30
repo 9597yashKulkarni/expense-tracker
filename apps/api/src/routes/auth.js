@@ -4,8 +4,6 @@ import { z } from 'zod';
 import { query } from '../db.js';
 import { seedCategoriesForUser } from '../defaultCategories.js';
 import { signToken } from '../middleware/auth.js';
-import { generateInboundToken } from '../services/inboundEmail.js';
-
 const router = Router();
 
 const registerSchema = z.object({
@@ -35,12 +33,11 @@ router.post('/register', async (req, res) => {
     return res.status(409).json({ error: 'Email already registered' });
   }
   const passwordHash = await bcrypt.hash(password, 12);
-  const inboundToken = generateInboundToken();
   const result = await query(
-    `INSERT INTO users (email, password_hash, display_name, inbound_email_token)
-     VALUES ($1, $2, $3, $4)
+    `INSERT INTO users (email, password_hash, display_name)
+     VALUES ($1, $2, $3)
      RETURNING id, email, display_name, created_at`,
-    [email.toLowerCase(), passwordHash, displayName.trim(), inboundToken],
+    [email.toLowerCase(), passwordHash, displayName.trim()],
   );
   const user = result.rows[0];
   await seedCategoriesForUser(query, user.id);
