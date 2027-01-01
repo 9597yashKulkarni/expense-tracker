@@ -1,7 +1,7 @@
 # Expense Tracker — Implementation Document
 
 > **Living document.** Update this file whenever requirements change or a phase ships.  
-> **Last updated:** 2026-10-24 (IST, pass 6 — household sharing, investments hub, re-parse job and more bank parsers, DATE fix, compact "More" nav)  
+> **Last updated:** 2027-01-01 (IST, SQLite support added to Django backend for zero-DB hosting such as PythonAnywhere free tier; previous pass 2026-12-31)  
 > **Branch reference:** `cursor/expense-tracker-2c67`  
 > **Companion doc:** [`CODE_WALKTHROUGH.md`](CODE_WALKTHROUGH.md) — file-by-file explanation of how the code works. Update it in the same change as this file.  
 > **Maintainers:** When you finish a feature, edit §5 (implemented), §6 (roadmap checkboxes), add a line to §10 (changelog), and update `CODE_WALKTHROUGH.md`.
@@ -89,7 +89,7 @@ A **self-hostable** expense and net-worth platform for **India (INR)** that:
 
 - **Self-hosted** initially (single operator).
 - Design for **multi-tenant** (`user_id` on all rows) before public launch.
-- Postgres required; Docker Compose provided; Homebrew Postgres also used in dev.
+- **Django backend (`apps/api_django`)** supports **SQLite by default** (`sqlite:///db.sqlite3`, no `psycopg` needed) and PostgreSQL when `DATABASE_URL=postgres://...` is set. Node backend (`apps/api`) still requires Postgres.
 
 ### 2.6 Client technology
 
@@ -113,7 +113,7 @@ flowchart TB
   end
 
   subgraph backend
-    API[Node API :4000]
+    API[Django REST Framework or Node API :4000]
     PG[(PostgreSQL)]
   end
 
@@ -141,7 +141,8 @@ expense-tracker/
 ├── docker-compose.yml             ← Postgres (port 5433 on host)
 ├── package.json                   ← npm workspace (API only)
 ├── apps/
-│   ├── api/
+│   ├── api_django/                ← Django REST Framework port of the API (config/, expenses/, tests/)
+│   ├── api/                       ← original Node API, kept until its removal is approved
 │   │   ├── db/                    ← init.sql + numbered migrations 002–007
 │   │   ├── test/                  ← 7 *.test.js files (120 tests), fixtures/, live/reparse_live.mjs
 │   │   └── src/
@@ -157,6 +158,8 @@ expense-tracker/
 ```
 
 ### 3.2 Configuration
+
+The Django backend reads `apps/api_django/.env` first and then `apps/api/.env`. Extra variables: `DJANGO_SECRET_KEY` (defaults to `JWT_SECRET`), `DJANGO_DEBUG`, `ALLOWED_HOSTS`, `TEST_DATABASE_URL` (pytest).
 
 | Variable | Location | Purpose |
 |----------|----------|---------|
@@ -217,6 +220,8 @@ Food, Groceries, Transport, Rent, Utilities, Shopping, Health, Entertainment, Ed
 ## 5. Implemented (as of last update)
 
 ### 5.1 Backend API
+
+Both backends implement the endpoints below. File names in the notes refer to the Node code; the Django equivalents are listed in `CODE_WALKTHROUGH.md` §15.
 
 | Method | Path | Status | Notes |
 |--------|------|--------|-------|
@@ -463,6 +468,37 @@ When **changing breakpoints or navigation**, update §5.3 and `breakpoints.dart`
 
 ---
 
+### 5.6 Django REST Framework backend: parity and deliberate differences
+
+Checked on 2026-12-31 with generated data and temporary users: 599 requests sent to both backends (14 differ, all explained below), the Node live tests run against Django, 242 pytest tests, and the main Flutter pages opened against Django.
+
+| Area | Node | Django |
+|------|------|--------|
+| Malformed JSON | 500 | 400 |
+| Unknown path / wrong method | HTML 404 | JSON 404 / 405 |
+| Malformed ids, month such as `2026-13` | 500 | 404 or 400 |
+| Upload too large | HTML error | JSON 413 |
+| Non-ASCII text in UTF-8 CSV files | garbled (`CafÃ©`) | read correctly |
+| Spreadsheet cells with an afternoon time | could move to the next day | keep their day |
+| `PATCH /transactions/:id` with someone else's `accountId` | accepted | rejected |
+| Failed "replace" import | old rows already deleted | nothing changes (one database transaction) |
+| Damaged spreadsheets | library wording | different wording |
+| Two holdings with the same name | order can vary | oldest first |
+
+Because payee and date are part of the dedupe key, re-importing a file first imported through Node can add duplicates for rows affected by the CSV text or afternoon-time fix. Use "Replace earlier import for these dates" for such files.
+
+### 5.7 Statement import: any bank, passwords and row review (Django only)
+
+`POST /imports/statement/pdf` and `/excel` accept these extra form fields:
+
+| Field | Meaning |
+|-------|---------|
+| `password` | Opens a locked PDF or Excel file. Never stored or logged |
+| `columns` | JSON `{role: column index}`; roles `date`, `payee`, `withdrawal`, `deposit`, `amount`, `direction`, `balance` |
+| `corrections` | JSON list of `{id, include, bookedAt, amount, direction, payee}` for rows from `attention` |
+
+The dry run adds `attention` (each flagged or unread row with its original text, balance before and after, and reason) and, for files without their own bank parser, `table` (`titles`, `sample`, `columns`). Error codes: `PDF_PASSWORD_REQUIRED` / `_INCORRECT`, `FILE_PASSWORD_REQUIRED` / `_INCORRECT`, `COLUMNS_NEEDED` (with `table`), `PDF_NO_TEXT`.
+
 ## 9. Open decisions
 
 | # | Question | Default if unset |
@@ -504,12 +540,24 @@ When **changing breakpoints or navigation**, update §5.3 and `breakpoints.dart`
 | 27 | New UI not visually verified | The Transfer badge, the transfer suggestions dialog, the joint-account picker, bank cards and the categories / review-by-merchant pages were analysed but not checked in a browser |
 | 28 | Migrations 008 to 010 are by hand | Apply `008_categorisation.sql`, `009_transfers_joint_personal.sql`, `010_balance_snapshot_source.sql` as the table owner after 007; then run `node apps/api/scripts/backfill-merchant-keys.mjs` |
 
+| 29 | Django backend not run on real documents — open | Real bank, CAS and broker files and old `.xls` files have only been replaced by generated ones. PDF text extraction uses pdfminer.six instead of `pdf-parse`; compare the preview of a real statement before saving |
+| 31 | SCB amounts glued to a short balance — **fixed in Django only** | With fewer than three digits before the balance's comma, the balance took the amount's paise: ₹50.50 spent with balance 9,950.00 was read as ₹4,99,949.50 received. `apps/api` (Node) still has this fault. Rows imported before the fix may be wrong: import again with "Replace earlier import for these dates", or use Re-check |
+| 32 | Correcting rows, then importing the file again — open | The dedupe key contains date, amount and payee, so the original version of a corrected row can be added as a new row |
+| 33 | Import review limits — open | Tested on generated files only. Scanned PDFs are not read. Matched columns are remembered per device and only for files with column titles. Without an opening balance the first row cannot be checked, so it is flagged |
+| 34 | Django SQLite mode diverges from shared Postgres DB — open | When running on SQLite (`DATABASE_URL` unset or `sqlite:///...`), `apps/api_django` uses its own `db.sqlite3` file and `expenses/sql/schema_sqlite.sql` instead of sharing Postgres with `apps/api` (Node). Outbound HTTP features (AMFI NAV refresh, Google sign-in) still depend on the host's outbound allowlist on free plans |
+| 30 | Two backends to maintain — open | `apps/api` stays until its removal is approved. `runserver` is a development server; production needs gunicorn or similar (Phase 5) |
+
 ---
 
 ## 10. Changelog
 
 | Date (IST) | Change |
 |------------|--------|
+| 2027-01-01 | **SQLite support in Django backend** (`apps/api_django`): defaults to `sqlite:///db.sqlite3` (keeps PostgreSQL support when `DATABASE_URL=postgres://...`). Added `expenses/sql/schema_sqlite.sql`, portable SQL helpers and bool/timestamp/placeholder handling in `db.py`, hyphenated `DbUUIDField` in `models.py`, updated `0001_initial.py` and rewrote Postgres-only SQL (`::casts`, `ANY()`, `unnest`, `LATERAL`, `DISTINCT ON`, `to_char`, `interval`, `FOR UPDATE`, `position`, date subtraction, `clock_timestamp`). `psycopg[binary]` made optional in `requirements.txt`. 258/258 pytest tests pass on SQLite. |
+| 2026-12-31 | **Import: any bank, locked files, row review** (Django and Flutter, §5.7): rows that fail the balance check or cannot be read are listed for editing or skipping before saving; password box for PDF and Excel; unfamiliar layouts read automatically or by matching columns. Fixed a serious Standard Chartered misread (known issue 31). Preview table shows paise and full payees on phones. 258 pytest tests; checked in a browser at desktop and phone widths with generated files. |
+| 2026-12-31 | **Import preview table** (`import_page.dart`): replaced the stacked preview cards ("Preview (first 5)") with a compact table showing Date, Payee, Type, and Amount. |
+| 2026-12-31 | **Google (Gmail) sign-in added** to the Django backend (`GET /auth/config`, `POST /auth/google` verifying Google ID tokens with `google-auth`) and Flutter (`LoginPage` / `RegisterPage` via `GoogleSignInSection`, `google_sign_in` + `google_sign_in_web`). Configured via `GOOGLE_CLIENT_ID` in `.env`. |
+| 2026-12-31 | **Backend ported to Django REST Framework** in `apps/api_django`: same endpoints, JSON, tokens, password hashes and database, so the Flutter app is unchanged. One migration builds the full schema on an empty database. 242 pytest tests. Differences from Node in §5.6; the Node API is kept for now. |
 | 2026-10-24 | Initial implementation doc. Phase 0 API + Flutter adaptive client. Requirements consolidated from discovery (Excel manual user, INR, household merged view, budgets in-app, AA OOS, Flutter-only UI). React web scaffold removed. |
 | 2026-10-24 | Category rules, review queue, transaction PATCH/DELETE, CSV statement import (incremental), dashboard NW liabilities + review count. Flutter: Import, Rules, transaction review UX. |
 | 2026-10-24 | Phase 1 ingestion: email forward address + webhook + paste, Excel/PDF upload, apply-all rules. Parsers in `apps/api/src/services/parsers/`. |

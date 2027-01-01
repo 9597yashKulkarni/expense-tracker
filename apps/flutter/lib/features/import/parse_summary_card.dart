@@ -46,6 +46,12 @@ class ParseSummaryCard extends StatelessWidget {
       if (brand && header) {
         return 'Recognised from the bank name and the table columns.';
       }
+      if (detected['layout'] == 'matched columns') {
+        return 'Read with the columns you matched.';
+      }
+      if (detected['layout'] == 'running balance') {
+        return 'Read by checking each row against the running balance.';
+      }
       if (header) {
         return 'Recognised from the table columns (no bank name found).';
       }
@@ -71,7 +77,11 @@ class ParseSummaryCard extends StatelessWidget {
                   color: cs.primary,
                 ),
                 Text(
-                  unknown ? 'Bank not recognised' : 'Detected bank: $bankLabel',
+                  unknown
+                      ? 'Bank not recognised'
+                      : bankLabel == 'Other bank'
+                      ? 'Other bank'
+                      : 'Detected bank: $bankLabel',
                   style: text.titleSmall?.copyWith(fontWeight: FontWeight.w700),
                 ),
                 Container(

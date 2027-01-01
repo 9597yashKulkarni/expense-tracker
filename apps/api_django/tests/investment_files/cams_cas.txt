@@ -1,0 +1,33 @@
+CAMS
+Consolidated Account Statement
+01-Apr-2023 To 31-Mar-2024
+This statement is issued by Computer Age Management Services Limited (CAMS)
+Email Id: investor@example.com
+Name: TEST INVESTOR
+PORTFOLIO SUMMARY
+Mutual Fund                                  Cost Value (INR)        Market Value (INR)
+Axis Mutual Fund                             1,00,000.00             1,25,432.10
+Parag Parikh Mutual Fund                     50,000.00               71,500.00
+Total                                        1,50,000.00             1,96,932.10
+Axis Mutual Fund
+Folio No: 91012345678 / 12                   PAN: ABCDE1234F                KYC: OK     PAN: OK
+AXISBLUE-GR - Axis Bluechip Fund - Regular Growth - ISIN: INF846K01131(Advisor: ARN-12345) Registrar : CAMS
+Opening Unit Balance: 1,500.000
+Date        Transaction                                   Amount       Units       Price       Unit Balance
+05-Apr-2023 Systematic Investment                         5,000.00     105.263     47.5000     1,605.263
+05-May-2023 Systematic Investment                         5,000.00     101.215     49.4000     1,706.478
+*** Stamp Duty ***                                       0.25
+Closing Unit Balance: 1,706.478   NAV on 31-Mar-2024: INR 73.5100   Total Cost Value: 1,00,000.00   Market Value on 31-Mar-2024: INR 1,25,446.64
+Folio No: 91012345679
+Axis Small Cap Fund - Direct Growth
+ISIN: INF846K01W80(Advisor: DIRECT) Registrar : CAMS
+Opening Unit Balance: 0.000
+10-Jun-2023 Purchase                                      10,000.00    150.000     66.6667     150.000
+15-Mar-2024 Redemption                                    (10,000.00)  (150.000)   85.0000     0.000
+Closing Unit Balance: 0.000   NAV on 31-Mar-2024: INR 90.1200   Total Cost Value: 0.00   Market Value on 31-Mar-2024: INR 0.00
+Parag Parikh Mutual Fund
+Folio No: 12345678
+PPFAS-FC - Parag Parikh Flexi Cap Fund - Direct Plan - Growth ISIN: INF879O01027(Advisor: DIRECT) Registrar : CAMS
+Opening Unit Balance: 800.123
+Closing Unit Balance: 1,000.500   NAV on 31-Mar-2024: INR 71.4600   Total Cost Value: 50,000.00   Market Value on 31-Mar-2024: INR 71,495.73
+*** End of Statement ***

@@ -12,3 +12,6 @@ apps/mobile/.flutter-plugins-dependencies
 apps/flutter/build/
 apps/flutter/.dart_tool/
 **/xcshareddata/swiftpm/
+
+.venv/
+.agent-trace/

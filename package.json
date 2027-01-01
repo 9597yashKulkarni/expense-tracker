@@ -1,0 +1,18 @@
+{
+  "name": "expense-tracker",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Expense tracker — Flutter (web + mobile) and Node API",
+  "scripts": {
+    "dev:api": "npm run dev -w @expense/api",
+    "dev:django": "cd apps/api_django && .venv/bin/python manage.py runserver 4000",
+    "db:up": "docker compose up -d db",
+    "db:down": "docker compose down"
+  },
+  "workspaces": [
+    "apps/api"
+  ],
+  "engines": {
+    "node": ">=18"
+  }
+}

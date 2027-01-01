@@ -11,10 +11,27 @@ class AuthState extends ChangeNotifier {
 
   Map<String, dynamic>? _user;
   bool _loading = true;
+  String? _googleClientId;
+  bool _configLoaded = false;
 
   Map<String, dynamic>? get user => _user;
   bool get isAuthenticated => _user != null;
   bool get loading => _loading;
+  String? get googleClientId => _googleClientId;
+
+  Future<String?> loadAuthConfig() async {
+    if (_configLoaded) return _googleClientId;
+    try {
+      final res = await _api.get('/auth/config');
+      final cid = res['googleClientId'];
+      _googleClientId = (cid is String && cid.isNotEmpty) ? cid : null;
+    } catch (_) {
+      _googleClientId = null;
+    }
+    _configLoaded = true;
+    notifyListeners();
+    return _googleClientId;
+  }
 
   Future<void> bootstrap() async {
     _loading = true;
@@ -43,6 +60,13 @@ class AuthState extends ChangeNotifier {
     final res = await _api.post('/auth/login', {
       'email': email,
       'password': password,
+    });
+    await _persistSession(res);
+  }
+
+  Future<void> loginWithGoogle(String idToken) async {
+    final res = await _api.post('/auth/google', {
+      'idToken': idToken,
     });
     await _persistSession(res);
   }

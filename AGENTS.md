@@ -43,6 +43,22 @@ Why a release build and not `flutter run -d web-server`: the debug (DDC) server 
 
 Background processes are not persisted across agent sessions; check `curl localhost:4000/health` and `curl -I localhost:8088` and restart whichever is down.
 
+### Django REST Framework backend (`apps/api_django`)
+
+Port of the Node API with the same paths, JSON, JWTs, password hashes and database. Until the user approves removing `apps/api`, make backend changes in **both**, or ask which one is live.
+
+```bash
+cd apps/api_django
+python3.12 -m venv .venv && .venv/bin/pip install -r requirements.txt   # first time only
+.venv/bin/python manage.py runserver 4000                               # or, from the repo root: npm run dev:django
+.venv/bin/python -m pytest                                              # 258 tests, in their own test database
+```
+
+- Layout mirrors Node: `expenses/views` = routes, `expenses/services`, `expenses/parsers`, `expenses/investments`. Per-file index: `docs/CODE_WALKTHROUGH.md` §15.
+- Models are `managed = False`: change the schema with a new migration containing SQL, and update `models.py` to match. Leave `expenses/sql/schema.sql` alone; it is the starting point for migration 0001.
+- `dedupe.py`, `jscompat.py` and `merchant.py` must keep producing the same values as Node, or re-imports create duplicates.
+- Tests connect as your own PostgreSQL user (the `expense` role cannot create databases); override with `TEST_DATABASE_URL`.
+
 ## Verifying UI (headless)
 
 There is no `tmux`. To look at the real UI, register a temporary user through the API, put its token into the app's local storage, and screenshot with Playwright (Python, e.g. the venv at `/Users/yashkul/MCP Servers/Teams-MCP/.venv/bin/python`):
@@ -95,6 +111,7 @@ Key behaviours worth remembering:
 - **Replace import:** `replace=true` on the PDF/Excel upload deletes that account's `source='statement'` rows between the file's first and last date, carries categories over by date|direction|payee, and re-imports. Use it to correct rows parsed by an older parser.
 - **SCB PDF parsing:** header-driven; the amount is the suffix candidate nearest to the running-balance movement (tolerance max(0.05, 3.5 %)); if none fits, the balance movement itself is used; an unreadable row resets the running balance so neighbours are not corrupted. Direction comes from the balance movement.
 - **Other banks (HDFC, ICICI, SBI, Axis, Kotak):** one shared engine (`balanceChain.js`) validates `|balance - previous balance|` to the paisa; the per-bank file only describes the layout. `detectBanks` scores brand text (+1) and table header (+2); a candidate is accepted with its header (1+ rows) or with branding only when at least 3 rows validate. Each row records `confidence` (`chain`, `movement`, `printed`, `column`; spreadsheets add `explicit`, legacy rows `heuristic`) and the dry run returns a `summary` (bank, confidence, balance check, reconciliation, warnings) that the Import page shows before saving.
+- **Import review (Django only, not in Node):** unfamiliar banks are read by running balance or table columns (`auto`), else the user matches columns (remembered on the device by column titles). Locked PDF / Excel files take a `password` that is never stored. The dry run returns `attention` rows (flagged or unread) that the user can edit or skip; they come back as `corrections`.
 - **Re-parse:** rows keep `raw_text` plus `parser_bank`, `parser_version` (2) and `prev_balance` (migration 007). `POST /imports/reparse` is a dry run unless `dryRun: false`; it applies only chain-validated, explicit-column or email re-reads, never touches manual rows, keeps categories unless the kind no longer fits the direction, and reports dedupe collisions instead of forcing them. Rows from before 007 are recognised only by the shape of their raw text.
 - **Household:** max 6 members, one household per user; invite codes like `ABCD-EFGH` are single use and valid 7 days. An account is visible to the household only when `share_with_household` is on, `household_id` matches **and** its owner is a current member (`sharedAccountsSql`, the one place that decides this). `household_id` is derived server-side from membership, never from client input. Household views are read-only; budgets are keyed by category slug and only the owner can write them.
 - **Investments:** CAS PDFs (CAMS/KFintech, NSDL/CDSL) go through `pdfjs-dist` so a password can be supplied (`PDF_PASSWORD_REQUIRED` / `PDF_PASSWORD_INCORRECT`); broker files cover Zerodha, Groww, Upstox, ICICI Direct, HDFC Securities and a generic table. Import is idempotent (`holdings.import_key`, update never delete, manual rows adopted). Only **mutual funds** refresh prices (AMFI NAVAll, cached 3 h); there is **no stock/ETF quote source**.

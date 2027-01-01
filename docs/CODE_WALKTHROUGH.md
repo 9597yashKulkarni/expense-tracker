@@ -1,7 +1,7 @@
 # Expense Tracker — Code Walkthrough
 
 > **Living document.** This is a guided tour of how the code works, from the database up to the Flutter screens.  
-> **Last updated:** 2026-10-24 (IST, pass 6 — household sharing, investments hub, re-parse job, more bank parsers, DATE string fix, compact "More" nav)  
+> **Last updated:** 2026-12-31 (IST, section 15 Django backend; previous full pass 2026-10-24, pass 6 — household sharing, investments hub, re-parse job, more bank parsers, DATE string fix, compact "More" nav)  
 > **Branch reference:** `cursor/expense-tracker-2c67`  
 > **Companion docs:** [`IMPLEMENTATION.md`](IMPLEMENTATION.md) (requirements, status, roadmap, changelog) · [`INBOUND_EMAIL_SETUP.md`](INBOUND_EMAIL_SETUP.md) (mail forwarder setup) · [`../README.md`](../README.md) (quick start)
 
@@ -33,6 +33,7 @@ Claims in this document were checked against the source on the date above. Where
 12. [Design decisions and gotchas](#12-design-decisions-and-gotchas)
 13. [Per-file index](#13-per-file-index)
 14. [Change log](#14-change-log)
+15. [Django REST Framework backend](#15-django-rest-framework-backend)
 
 ---
 
@@ -58,7 +59,8 @@ On top of that:
 
 | Process | Tech | Default address | Entry point |
 |---------|------|-----------------|-------------|
-| API | Node.js, Express 4, ES modules | `http://localhost:4000` | `apps/api/src/index.js` |
+| API (Django) | Django 5.2, Django REST Framework | `http://localhost:4000` | `apps/api_django/manage.py` (section 15) |
+| API (Node, being replaced) | Node.js, Express 4, ES modules | `http://localhost:4000` | `apps/api/src/index.js` |
 | Client | Flutter (web, Android, iOS) | web dev server often on `:8088` (`--web-port=8088`) | `apps/flutter/lib/main.dart` |
 | Database | PostgreSQL 16 | `localhost:5433` (Docker) | schema in `apps/api/db/` |
 
@@ -1394,6 +1396,8 @@ The route and file names stay `net-worth` / `net_worth_page.dart`, but the page 
 | `features/transactions/transactions_page.dart` | Transactions list, `PeriodBar`, filters, "Load more" pagination, assign-category dialog, add dialog (date picker, kind-filtered categories) |
 | `features/transactions/transaction_labels.dart` | `ReviewQueueBanner`, `directionLabel` |
 | `features/import/import_page.dart` | Bank file, email alert and re-check tabs (including the replace-earlier-import switch) |
+| `features/import/attention_section.dart` | `AttentionSection`, `AttentionRow`: rows to check, include switch and edit dialog |
+| `features/import/column_matcher.dart` | `ColumnMatcher` (say what each column holds) and `SavedColumns` (remembered on the device) |
 | `features/import/parse_summary_card.dart` | `ParseSummaryCard`: detected bank, confidence, balance check, warnings |
 | `features/import/reparse_section.dart` | "Re-check earlier imports" tab: filters, preview, confirm, apply |
 | `features/import/reparse_change_card.dart` | One proposed correction (old versus new values) |
@@ -1420,9 +1424,70 @@ The route and file names stay `net-worth` / `net_worth_page.dart`, but the page 
 
 | Date (IST) | Change to the code explanation |
 |------------|--------------------------------|
+| 2027-01-01 | Section 15 updated for dual SQLite / PostgreSQL support in `apps/api_django`: default `sqlite:///db.sqlite3` in `settings.py`, `DbUUIDField` in `models.py`, `schema_sqlite.sql`, SQL dialect helpers and placeholder/type conversion in `db.py`, portable raw SQL in services and views, and `psycopg[binary]` made optional in `requirements.txt`. |
+| 2026-12-31 | New section 15.3 (statement import in Django: unfamiliar banks, passwords, column matching, row review, the Standard Chartered paise fix); per-file index updated. |
+| 2026-12-31 | `import_page.dart`: "Preview (first 5)" now renders a compact `Table` (Date, Payee, Type, Amount) instead of stacked `Card`/`ListTile` rows. |
+| 2026-12-31 | Added Google (Gmail) sign-in: `GET /auth/config` and `POST /auth/google` in `apps/api_django/expenses/views/auth.py` (`GOOGLE_CLIENT_ID`), and `GoogleSignInSection` (`google_sign_in_section.dart`, `google_button_web.dart`, `google_button_stub.dart`) on `LoginPage` and `RegisterPage`. |
+| 2026-12-31 | New section 15: the Django REST Framework backend in `apps/api_django`, how a request flows, what must stay identical to Node, and its per-file index. Sections 4 to 9 still describe the Node code; the behaviour is the same apart from `IMPLEMENTATION.md` §5.6. |
 | 2026-10-24 | Initial walkthrough covering the database, API, ingestion pipeline, categorisation, parsers (including the Standard Chartered deep dive), inbound email, tests, the Flutter app, end-to-end flows, design decisions and the per-file index, written against the code as of pass 4 (SCB column parser, UI/UX overhaul, category drill-down, apply-all direction fix). |
 | 2026-10-24 | Pass 5. New section 4.15 (`services/period.js`); rewrote the `GET /transactions` (period, pagination, `X-Total-Count`) and `GET /dashboard/summary` (period, `monthlyTrend`, available months/years) descriptions; `importStatementBatch` now covers `replace` and occurrence indexes (5.2, 5.4); categorisation is direction/kind-aware (6.1–6.3); SCB balance-movement fallback and payee fixes (7.5, fixture now yields six rows); tests 12 to 18 (section 9, needs Node 18+); Flutter: `Period`, `PeriodBar`, `_TrendPanel`, transaction pagination, add-dialog date picker, replace switch, Rules in the nav, net worth on the design system, custom `_SideNav`; new flows 11.5 and 11.6; per-file index and design decisions updated. |
 | 2026-10-24 | Pass 6 (commit `1c21c1f`). New sections 4.16 (household), 4.17 (investments), 4.18 (re-parse) and 7.6 to 7.9 (balance-chain engine, bank formats and detection, narration / summary / re-parse row, the DATE fix from the parsers' side); migrations 005 to 007 (2.2, 3) and the `DATE`-as-string parser (4.2); `GET /transactions` / accounts / holdings / imports route changes; parsing rewritten (`rowUtils` and `excelParser` for spreadsheets, `pdfParser` detection flow, SCB confidence tags and 1,500-character raw text); tests 18 to 120 across 7 files (section 9, including the live household test and the manual re-parse script); Flutter: `ApiException.code`, `uploadMultipart`, `/household` route, `_CompactNav` with a More sheet, Import tabs (parse summary, re-check), Accounts share switch, Investments hub and the five household sections; new flows 11.8 to 11.10; design decisions and the per-file index updated. Real bank, CAS and broker layouts, the Kotak header words and the CAS password convention could not be verified. |
 | 2026-12-11 | Email alert ingestion removed: sections 4.14 (webhook), 8 (inbound email) and 11.7 are no longer in the code. The `/imports/email`, `/imports/inbound-email` and `/webhooks` routes, `services/inboundEmail.js` and `routes/webhooks.js` were deleted; the Import page has two tabs now. `services/parsers/emailParser.js` remains only for re-reading stored `bank = 'email'` rows. The old descriptions above are kept for history. |
 | 2026-10-24 | Pass 7. New sections 4.19 (categories, merchant keys, history categorisation, review by merchant) and 4.20 (joint accounts, personal rows, transfers, account filter, bank balances); migrations 008 to 010 and new services / routes / scripts in the per-file index. Limitations: joint dedupe misses differently-worded payees, personal hides one copy, transfer pairing matches amount/date/account only, import balance needs a per-row balance, eval data is synthetic, new Flutter UI not visually verified. |
 | 2026-12-14 | Dashboard initial load (`dashboard_page.dart`): when the current month has no transactions and `activeMonths` is non-empty, automatically resolves `_period` to the latest active month before rendering. |
+
+---
+
+## 15. Django REST Framework backend
+
+`apps/api_django` is a port of the Node API. Sections 4 to 7 explain the behaviour; this section covers what is specific to Django.
+
+### 15.1 Request flow
+
+`config/urls.py` -> `expenses/urls.py` -> `JwtAuthentication` (sets `request.user`) -> a view in `expenses/views/` -> a serializer built from `fields.py` -> ORM or `db.query()` -> `ApiJsonRenderer`. Errors raised anywhere as `ApiError(status, message)` become `{"error": message}`.
+
+Simple reads and writes use the ORM. Household, transfer and dashboard queries stay as parameterised SQL, so the consent rule and the totals are the same statements as in Node.
+
+### 15.2 What must stay identical to Node
+
+- **Dedupe key** (`services/dedupe.py`): the hash input must match byte for byte, including how JavaScript prints amounts. Otherwise re-importing an old file creates duplicates.
+- **Merchant key** (`services/merchant.py`): history lookups compare it with stored values.
+- **Dates** are `'YYYY-MM-DD'` strings and timestamps end in milliseconds plus `Z`.
+- **Row order inside an import**: each row gets `created_at` from `db.utc_now()` (strictly increasing UTC timestamp in Python; previously `clock_timestamp()`). The whole import is one database transaction, so `now()` would give every row the same time and lose the file order that the list and the re-check rely on.
+- **SQLite vs PostgreSQL**: `settings.py` parses `sqlite:` and `postgres:` `DATABASE_URL` values (defaulting to `sqlite:///db.sqlite3`). `models.DbUUIDField` keeps UUIDs as hyphenated 36-char `TEXT` on SQLite so ORM and raw SQL match. `db.py` translates `$N` placeholders to positional `%s` on SQLite, normalises boolean/timestamp columns, maps SQLite unique-constraint errors to `UNIQUE_VIOLATION` (`23505`), and exposes dialect helpers (`in_clause`, `month_expr`, `next_month_expr`, `days_diff_expr`, `contains_ci_expr`, `for_update_sql`, `distinct_latest_sql`).
+
+### 15.3 Statement import in Django
+
+1. `read_statement_pdf` / `parse_spreadsheet` open the file, with the password if given.
+2. `parse_statement_pdf` tries the known bank parsers. It also reads the file by running balance and, when column titles are found, by table columns. An automatic reading replaces the known one only if more rows are confirmed by the balance (at least 3 rows and 60 %).
+3. `attention_rows` lists rows the balance did not confirm and rows that could not be read. The page shows them above the Save button.
+4. On save the file is read again and `apply_corrections` applies the user's edits by row id. Corrected rows get raw text starting with "Corrected at import: " and no parser details, so the re-check leaves them alone.
+
+In `scb.py`, `_give_back_paise` handles an amount glued to a short balance: `50.509,950.00` is 50.50 and 9,950.00, not 50 and 509,950.00.
+
+On the Import page `_readFile` does the dry run, `_upload` sends password, columns and corrections, and the column matcher opens by itself only when no column title is known and no balance confirms the reading.
+
+### 15.4 Per-file index (`apps/api_django/`)
+
+| Path | Purpose |
+|------|---------|
+| `config/settings.py`, `config/settings_test.py` | Settings; test settings that switch to a separate database |
+| `config/urls.py`, `expenses/urls.py` | URL table, same paths as Node, no trailing slashes |
+| `expenses/models.py` | ORM view of the existing tables (`managed = False`), with `DbUUIDField` for hyphenated UUIDs on SQLite |
+| `expenses/migrations/0001_initial.py`, `expenses/sql/schema.sql`, `expenses/sql/schema_sqlite.sql` | Creates the full schema when the tables are missing (SQLite or PostgreSQL), otherwise does nothing |
+| `expenses/auth.py` | JWT and bcrypt, interchangeable with Node |
+| `expenses/http.py` | `{"error": ...}` bodies, JSON number and timestamp format, exception handler |
+| `expenses/fields.py` | Strict serializer fields with zod's wording |
+| `expenses/db.py` | Parameterised SQL with `$1` placeholders, SQLite/PostgreSQL dialect helpers, bool/timestamp normalisation |
+| `expenses/jscompat.py`, `expenses/jsre.py` | JavaScript rounding, number text and regex meaning that stored data depends on |
+| `expenses/views/` | One module per group of endpoints: `auth`, `accounts`, `categories` (and rules), `transactions` (and transfers), `budgets`, `dashboard`, `household`, `imports` (and re-check), `investments` (and holdings); `base` has shared helpers |
+| `expenses/services/transactions.py`, `dedupe.py`, `import_batch.py` | Insert with dedupe; statement import and replace |
+| `expenses/services/categorize.py`, `categories.py`, `category_data.py` | Rules, history, keywords; built-in categories |
+| `expenses/services/merchant.py`, `merchant_words.py` | Merchant key |
+| `expenses/services/transfers.py`, `balances.py`, `period.py`, `reparse.py` | Same roles as the Node services |
+| `expenses/services/household_core.py`, `household.py`, `household_views.py` | Consent rule and pure logic; membership and invites; merged views |
+| `expenses/services/import_review.py` | `attention_rows` (what to show the user) and `apply_corrections` (what they changed) |
+| `expenses/parsers/` | `statement` (entry), `pdf_table` (text positions to table cells), `scb`, `balance_chain`, `bank_formats`, `spreadsheet`, `pdf_text`, `row_utils`, `narration`, `summary`, `reparse_row`, `email_alert` (re-reads stored rows only) |
+| `expenses/investments/` | `cas`, `broker`, `broker_columns`, `amfi`, `holdings_import`, `common` |
+| `expenses/management/commands/` | `backfill_merchant_keys`, `categorisation_eval` (replace the two Node scripts) |
+| `tests/` | `test_parsers`, `test_spreadsheets_and_reparse`, `test_rules`, `test_investments`, `test_any_bank` (unfamiliar layouts, passwords, corrections; PDFs from `make_pdf.py`) and `test_api` (endpoints on a real test database); `statements.py` renders synthetic statements |

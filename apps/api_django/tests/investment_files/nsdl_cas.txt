@@ -1,0 +1,20 @@
+NSDL Consolidated Account Statement
+Statement for the period from 01-Jan-2024 to 31-Mar-2024
+National Securities Depository Limited
+PAN: ABCDE1234F
+ACCOUNT SUMMARY
+NSDL Demat Account            ZERODHA BROKING LIMITED     2 ISINs     26,505.00
+NSDL Demat Account
+DP Name : ZERODHA BROKING LIMITED     DP ID: IN300476   Client ID: 12345678
+ISIN          ISIN Description                          Current Bal.  Frozen Bal.  Pledge Bal.  Pending Demat  Free Bal.  Market Price (Rs)  Value (Rs)
+INE002A01018  RELIANCE INDUSTRIES LTD# EQUITY SHARES   10.000        0.000        0.000        0.000          10.000     2,450.50           24,505.00
+INF204KB14I2  NIPPON INDIA ETF NIFTY BEES               50.000        0.000        0.000        0.000          50.000     250.40             12,520.00
+IN0020210012  SGB 2.50% 2029                            3.000         0.000        0.000        0.000          3.000      6,263.00           18,789.00
+CDSL Demat Account
+DP Name : GROWW INVEST TECH PVT LTD     BO ID: 1208160099887766
+ISIN          Security Name                  Current Bal    Free Bal    Market Price    Value
+INE040A01034  HDFC BANK LTD                  25.000         25.000      1,500.00        37,500.00
+Mutual Fund Folios (F)
+ISIN          Scheme Name                             Folio No        Closing Bal    Avg Cost    Total Cost    NAV (Rs)   Current Value   Unrealised P/L   Annualised Return
+INF846K01131  AXIS BLUECHIP FUND - REGULAR GROWTH     91012345678/12  1,706.478      58.6000     1,00,000.00   73.5100    1,25,446.64     25,446.64        12.4
+INF879O01027  PARAG PARIKH FLEXI CAP FUND - DIRECT    12345678        1,000.500      49.9750     50,000.00     71.4600    71,495.73       21,495.73        18.1

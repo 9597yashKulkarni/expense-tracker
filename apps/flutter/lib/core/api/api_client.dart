@@ -5,8 +5,11 @@ import 'package:http/http.dart' as http;
 import 'api_config.dart';
 
 class ApiException implements Exception {
-  ApiException(this.message, {this.code});
+  ApiException(this.message, {this.code, this.details = const {}});
   final String message;
+
+  /// The whole error body, for errors that carry extra data.
+  final Map<String, dynamic> details;
 
   /// Machine-readable error code from the API (e.g. `PDF_PASSWORD_REQUIRED`), if any.
   final String? code;
@@ -65,6 +68,7 @@ class ApiClient {
       throw ApiException(
         formatApiError(body['error']),
         code: body['code']?.toString(),
+        details: Map<String, dynamic>.from(body),
       );
     }
     throw ApiException('Request failed (${res.statusCode})');
@@ -176,6 +180,9 @@ class ApiClient {
     bool incremental = true,
     bool replace = false,
     bool dryRun = false,
+    String? password,
+    Map<String, int>? columns,
+    List<Map<String, dynamic>> corrections = const [],
   }) async {
     final req = http.MultipartRequest('POST', _uri(endpoint));
     req.headers.addAll(_authHeaders);
@@ -183,6 +190,13 @@ class ApiClient {
     req.fields['incremental'] = incremental.toString();
     req.fields['replace'] = replace.toString();
     req.fields['dryRun'] = dryRun.toString();
+    if (password != null && password.isNotEmpty) {
+      req.fields['password'] = password;
+    }
+    if (columns != null) req.fields['columns'] = jsonEncode(columns);
+    if (corrections.isNotEmpty) {
+      req.fields['corrections'] = jsonEncode(corrections);
+    }
     req.files.add(
       http.MultipartFile.fromBytes('file', bytes, filename: fileName),
     );

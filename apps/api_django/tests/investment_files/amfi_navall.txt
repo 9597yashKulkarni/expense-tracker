@@ -1,0 +1,12 @@
+Scheme Code;ISIN Div Payout/ISIN Growth;ISIN Div Reinvestment;Scheme Name;Net Asset Value;Date
+
+Open Ended Schemes(Equity Scheme - Large Cap Fund)
+
+Axis Mutual Fund
+
+120465;INF846K01131;-;Axis Bluechip Fund - Regular Plan - Growth;74.2500;28-Mar-2024
+120466;INF846K01EW2;INF846K01EX0;Axis Bluechip Fund - Direct Plan - Growth;82.1000;28-Mar-2024
+Parag Parikh Mutual Fund
+
+122639;INF879O01027;-;Parag Parikh Flexi Cap Fund - Direct Plan - Growth;72.0100;28-Mar-2024
+145000;INF879O01100;INF879O01118;Parag Parikh ELSS Tax Saver Fund - Direct Plan - Growth;N.A.;28-Mar-2024

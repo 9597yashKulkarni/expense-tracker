@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/auth/auth_state.dart';
+import 'google_sign_in_section.dart';
 
 class RegisterPage extends StatefulWidget {
   const RegisterPage({super.key});
@@ -82,6 +83,10 @@ class _RegisterPageState extends State<RegisterPage> {
                       onPressed: _busy ? null : _submit,
                       child: Text(_busy ? 'Creating…' : 'Create account'),
                     ),
+                    GoogleSignInSection(
+                      onError: (e) => setState(() => _error = e),
+                    ),
+                    const SizedBox(height: 12),
                     TextButton(onPressed: () => context.go('/login'), child: const Text('Back to sign in')),
                   ],
                 ),

@@ -4,7 +4,7 @@ Personal and household expense tracking (India / INR): categories, budgets, net 
 
 **Frontend:** Flutter — **one codebase** for **web**, **Android**, and **iOS**, with **adaptive layouts** (not a stretched phone UI on desktop).
 
-**Backend:** Node.js API + PostgreSQL (self-host friendly).
+**Backend:** Django REST Framework + PostgreSQL (`apps/api_django`). The original Node.js API (`apps/api`) is still here and interchangeable until it is removed.
 
 **Implementation doc (requirements, architecture, status, changelog):** [`docs/IMPLEMENTATION.md`](docs/IMPLEMENTATION.md) — update this as features ship.
 
@@ -45,6 +45,19 @@ npm run dev:api
 API: `http://localhost:4000` — health: `GET /health`
 
 Tests: `cd apps/api && npm run test` (120 tests). `household.live.test.js` talks to the running API and Postgres, creating and deleting temporary users, and skips itself when `GET /health` is unreachable.
+
+### 2b. API on Django REST Framework (replaces step 2)
+
+Same endpoints, database and logins as the Node API. Both use port 4000, so stop one before starting the other.
+
+```bash
+cd apps/api_django
+python3.12 -m venv .venv && .venv/bin/pip install -r requirements.txt   # first time only
+.venv/bin/python manage.py runserver 4000                               # or, from the repo root: npm run dev:django
+.venv/bin/python -m pytest                                              # 258 tests, in their own test database
+```
+
+An existing database needs no migration. For a new one, `createdb -O expense expense_tracker` and then `.venv/bin/python manage.py migrate` create the full schema (001 to 010) in one go. The Docker database is not empty (it loads `init.sql`), so there apply 005 to 010 as in step 1. Settings come from `apps/api_django/.env`, then `apps/api/.env`.
 
 ### 3. Flutter app
 
@@ -112,6 +125,7 @@ Account Aggregator: out of scope until you choose a TSP/partner.
 ## Repo layout
 
 ```
-apps/api/      Node REST API + Postgres schema
+apps/api_django/  Django REST Framework API
+apps/api/      Node REST API (being replaced) + Postgres schema
 apps/flutter/  Flutter client (web, Android, iOS)
 ```
