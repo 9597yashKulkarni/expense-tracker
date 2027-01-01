@@ -1424,6 +1424,7 @@ The route and file names stay `net-worth` / `net_worth_page.dart`, but the page 
 
 | Date (IST) | Change to the code explanation |
 |------------|--------------------------------|
+| 2027-01-02 | `apps/flutter/lib/core/api/api_config.dart`: default `API_BASE` updated to `https://yashkulkarni.pythonanywhere.com`. |
 | 2027-01-02 | Added `netlify.toml` at repo root so pushing to GitHub triggers Netlify to install Flutter stable, build `apps/flutter/build/web` (with `API_BASE` env override defaulting to `https://yashkulkarni.pythonanywhere.com`), and apply SPA fallback routing. |
 | 2027-01-02 | `apps/flutter/lib/core/api/api_config.dart`: default `API_BASE` updated to `https://yashkulkarni.pythonanywhere.com`. |
 | 2027-01-01 | Section 15 updated for dual SQLite / PostgreSQL support in `apps/api_django`: default `sqlite:///db.sqlite3` in `settings.py`, `DbUUIDField` in `models.py`, `schema_sqlite.sql`, SQL dialect helpers and placeholder/type conversion in `db.py`, portable raw SQL in services and views, and `psycopg[binary]` made optional in `requirements.txt`. |

@@ -553,6 +553,7 @@ The dry run adds `attention` (each flagged or unread row with its original text,
 
 | Date (IST) | Change |
 |------------|--------|
+| 2027-01-02 | **Flutter default API URL** (`api_config.dart`): set default `API_BASE` to `https://yashkulkarni.pythonanywhere.com` (still overridable via `--dart-define=API_BASE=...`). |
 | 2027-01-02 | **Netlify auto-deploy config** (`netlify.toml`): installs Flutter stable, builds `apps/flutter/build/web` with `--pwa-strategy=none` and `API_BASE` (defaults to `https://yashkulkarni.pythonanywhere.com`), and configures SPA fallback redirect (`/* -> /index.html 200`). |
 | 2027-01-02 | **Flutter default API URL** (`api_config.dart`): set default `API_BASE` to `https://yashkulkarni.pythonanywhere.com` (still overridable via `--dart-define=API_BASE=...`). |
 | 2027-01-01 | **SQLite support in Django backend** (`apps/api_django`): defaults to `sqlite:///db.sqlite3` (keeps PostgreSQL support when `DATABASE_URL=postgres://...`). Added `expenses/sql/schema_sqlite.sql`, portable SQL helpers and bool/timestamp/placeholder handling in `db.py`, hyphenated `DbUUIDField` in `models.py`, updated `0001_initial.py` and rewrote Postgres-only SQL (`::casts`, `ANY()`, `unnest`, `LATERAL`, `DISTINCT ON`, `to_char`, `interval`, `FOR UPDATE`, `position`, date subtraction, `clock_timestamp`). `psycopg[binary]` made optional in `requirements.txt`. 258/258 pytest tests pass on SQLite. |
