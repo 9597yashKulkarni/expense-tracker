@@ -1,0 +1,17 @@
+[build]
+  publish = "apps/flutter/build/web"
+  command = """
+    if [ ! -d "$HOME/flutter" ]; then
+      git clone --depth 1 -b stable https://github.com/flutter/flutter.git "$HOME/flutter"
+    fi
+    export PATH="$HOME/flutter/bin:$PATH"
+    cd apps/flutter
+    flutter config --no-analytics
+    flutter pub get
+    flutter build web --release --pwa-strategy=none --dart-define=API_BASE=${API_BASE:-https://yashkulkarni.pythonanywhere.com}
+  """
+
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200
